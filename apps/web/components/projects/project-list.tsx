@@ -109,7 +109,7 @@ function TaskPriority({
             {priorityOptions.map((option) => (
               <div
                 key={option}
-                className="[&>[role=menuitemradio]:focus-visible]:outline-accent-primary mx-2 mb-2 last:mb-0 [&_.truncate]:sr-only [&>[role=menuitemradio]]:h-auto [&>[role=menuitemradio]]:bg-transparent! [&>[role=menuitemradio]]:p-0 [&>[role=menuitemradio]:focus-visible]:outline-2"
+                className="[&>[role=menuitemradio]:focus-visible]:outline-accent-primary mx-2 mb-2 last:mb-0 [&_.truncate]:sr-only [&>[role=menuitemradio]]:h-auto [&>[role=menuitemradio]]:bg-transparent! [&>[role=menuitemradio]]:p-0 [&>[role=menuitemradio]:focus-visible]:outline-2 [&>[role=menuitemradio][data-highlighted]>[data-unchecked]]:visible"
               >
                 <MenuRadioItem
                   value={option}
@@ -117,7 +117,7 @@ function TaskPriority({
                   icon={
                     <span
                       aria-hidden="true"
-                      className={`shrink-0 rounded-md py-1.5 text-16 leading-5 ${option === "none" ? "text-primary" : `px-2 ${taskPriorityColors[option]}`}`}
+                      className={`shrink-0 rounded-md py-1.5 text-18 leading-6 ${option === "none" ? "text-primary" : `px-2 ${taskPriorityColors[option]}`}`}
                     >
                       {option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
                     </span>
