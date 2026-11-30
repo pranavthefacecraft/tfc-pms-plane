@@ -719,7 +719,8 @@ new project section (the same stages Board shows as columns); a blank project wi
 The project **Board** tab (`/<workspace>/projects/<id>/board`) follows the Figma board
 design and uses the same task data, Filter and search as List. Each project section is
 a stage column (To Do, In Progress, Review, Done and so on) with a task count, then
-**No section** when it has tasks. Cards show the task name, project and due date (due
+**No section** when it has tasks. Only top-level tasks appear as cards; subtasks remain
+available in their parent task's detail view. Cards show the task name, project and due date (due
 today or overdue in orange) and open the task's peek view. Drag a card to another stage
 to move it to that section; dropping it on a stage named Done/Complete/Completed also
 completes it, and moving a completed task out of one reopens it. **+ Add task** in a

@@ -12,7 +12,7 @@ import { useProject } from "@/hooks/store/use-project";
 import type { TProjectListTask } from "@/services/project/project-task-list.service";
 import { AddStage } from "./add-stage";
 import { boardDueDetails, stageColors } from "./project-board.helpers";
-import { isCompleted } from "./project-list.helpers";
+import { isCompleted, NO_SECTION_KEY } from "./project-list.helpers";
 import type { TProjectListGroup } from "./project-list.helpers";
 import {
   NoMatchingTasks,
@@ -142,6 +142,9 @@ export const ProjectBoard = observer(function ProjectBoard({
   const { getProjectById } = useProject();
   const [creating, setCreating] = useState<TCreateTarget | null>(null);
   const dragging = useRef<TProjectListTask | null>(null);
+  const groups = list.groups
+    .map((group) => ({ ...group, tasks: group.tasks.filter((task) => !task.parent_id) }))
+    .filter((group) => group.key !== NO_SECTION_KEY || group.tasks.length > 0);
   const actions: TCardActions = {
     today: list.today,
     canEdit: list.canEdit,
@@ -161,7 +164,7 @@ export const ProjectBoard = observer(function ProjectBoard({
       ) : (
         <>
           <div className="flex w-full gap-3 overflow-x-auto pb-2">
-            {list.groups.map((group, index) => (
+            {groups.map((group, index) => (
               <BoardColumn
                 key={group.key}
                 group={group}
@@ -178,7 +181,9 @@ export const ProjectBoard = observer(function ProjectBoard({
               </div>
             )}
           </div>
-          {list.empty && list.filtered && <NoMatchingTasks filtered onReset={list.reset} />}
+          {groups.every((group) => !group.tasks.length) && list.filtered && (
+            <NoMatchingTasks filtered onReset={list.reset} />
+          )}
           {list.truncated && (
             <p className="py-3 text-12 text-secondary">
               Showing the first 1,000 tasks. Use Work items for the full board.

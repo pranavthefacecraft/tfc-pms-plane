@@ -173,6 +173,33 @@ describe("ProjectBoard", () => {
     expect(mocks.setPeekIssue).toHaveBeenCalledWith({ workspaceSlug: "acme", projectId: "p1", issueId: "t1" });
   });
 
+  it("shows only top-level tasks, including when subtasks are in another stage or their parent is absent", async () => {
+    mocks.list.mockResolvedValue({
+      ...RESPONSE,
+      results: [
+        ...TASKS,
+        task({ id: "child", name: "Create logo", parent_id: "t1", section_id: "s2" }),
+        task({ id: "orphan", name: "Hidden subtask", parent_id: "not-in-results" }),
+      ],
+    });
+    await render();
+    expect(column("To Do").querySelector('[aria-label="Prepare Homepage Wireframes"]')).not.toBeNull();
+    expect(column("In Progress").querySelector("header span")?.textContent).toBe("1");
+    expect(host.querySelector('[aria-label="Create logo"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Hidden subtask"]')).toBeNull();
+    expect(host.querySelector('section[aria-label="No section"]')).toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open search"]')!.click());
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Search tasks"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(input, "Create logo");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("No matching tasks.");
+    expect(host.querySelector('[aria-label="Create logo"]')).toBeNull();
+  });
+
   it("moves a dragged card to another stage and completes it in Done", async () => {
     await render();
     const card = column("To Do").querySelector<HTMLButtonElement>('[aria-label="Collect Clinic Content"]')!;
