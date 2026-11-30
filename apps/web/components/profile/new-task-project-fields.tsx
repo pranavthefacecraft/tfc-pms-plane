@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { X } from "lucide-react";
 import useSWR from "swr";
-import type { ISearchIssueResponse } from "@plane/types";
 import type { IState } from "@plane/types";
 import { SidebarPropertyListItem } from "@/components/common/layout/sidebar/property-list-item";
-import { ExistingIssuesListModal } from "@/components/core/modals/existing-issues-list-modal";
+import { TaskDependencyPicker } from "@/components/common/task-dependency-picker";
+import { dependencyLabels } from "@/components/common/task-dependency-picker.helpers";
 import { SectionSelect } from "@/components/project-sections/section-select";
 import { TaskAssigneeSelect } from "./task-assignee-select";
 import { useProjectState } from "@/hooks/store/use-project-state";
@@ -179,49 +180,39 @@ function TaskDependencies({
   onChange: (patch: Partial<TNewTaskDraft>) => void;
   issueId?: string;
 }) {
-  const [choosingDependencies, setChoosingDependencies] = useState(false);
   return (
-    <>
-      <TaskProperty label="Dependencies">
-        <button
-          type="button"
-          className="py-1 text-13 text-[#135DDD] disabled:text-placeholder"
-          disabled={disabled || !ready}
-          onClick={() => setChoosingDependencies(true)}
-        >
-          Add dependencies
-        </button>
+    <TaskProperty label="Dependencies">
+      <div className="w-full space-y-1.5">
         {draft.dependencies.map((dependency) => (
-          <div key={dependency.id} className="flex items-center gap-2 text-12">
-            <span className="truncate">{dependency.name}</span>
+          <div key={`${dependency.relationType}-${dependency.id}`} className="flex items-center gap-2 text-13">
+            <span className="shrink-0 rounded-md border border-subtle px-1.5 text-11">
+              {dependencyLabels[dependency.relationType]}
+            </span>
+            <span aria-hidden="true" className="border-tertiary size-3 shrink-0 rounded-full border" />
+            <span className="min-w-0 grow truncate">{dependency.name}</span>
             <button
               type="button"
               aria-label={`Remove dependency ${dependency.name}`}
               disabled={disabled}
               onClick={() => onChange({ dependencies: draft.dependencies.filter((task) => task.id !== dependency.id) })}
             >
-              Remove
+              <X aria-hidden="true" className="size-3 text-tertiary" />
             </button>
           </div>
         ))}
-      </TaskProperty>
-      {choosingDependencies && (
-        <ExistingIssuesListModal
+        <TaskDependencyPicker
+          key={draft.projectId}
           workspaceSlug={slug}
           projectId={draft.projectId}
-          isOpen
-          handleClose={() => setChoosingDependencies(false)}
-          searchParams={{}}
-          shouldHideIssue={(task) => task.id === issueId}
-          selectedWorkItemIds={draft.dependencies.map((task) => task.id)}
-          handleOnSubmit={async (tasks: ISearchIssueResponse[]) => {
-            const merged = new Map(draft.dependencies.map((task) => [task.id, task]));
-            for (const task of tasks) merged.set(task.id, { id: task.id, name: task.name });
-            onChange({ dependencies: Array.from(merged.values()) });
-          }}
+          issueId={issueId}
+          disabled={disabled || !ready}
+          excludedIds={draft.dependencies.map((task) => task.id)}
+          onAdd={(task, relationType) =>
+            onChange({ dependencies: [...draft.dependencies, { id: task.id, name: task.name, relationType }] })
+          }
         />
-      )}
-    </>
+      </div>
+    </TaskProperty>
   );
 }
 

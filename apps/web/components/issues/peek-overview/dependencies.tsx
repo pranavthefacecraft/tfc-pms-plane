@@ -4,14 +4,12 @@
  * See the LICENSE file for details.
  */
 
-import { Plus } from "lucide-react";
 import { observer } from "mobx-react";
 import { useTranslation } from "@plane/i18n";
-import { EIssueServiceType } from "@plane/types";
 import { SidebarPropertyListItem } from "@/components/common/layout/sidebar/property-list-item";
+import { TaskDependencyPicker } from "@/components/common/task-dependency-picker";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { IssueRelationSelect } from "../issue-detail/relation-select";
-import { RelationActionButton } from "../issue-detail-widgets/relations/quick-action-button";
 
 const dependencyTypes = ["blocked_by", "blocking"] as const;
 
@@ -23,6 +21,7 @@ export const PeekOverviewDependencies = observer(function PeekOverviewDependenci
 }) {
   const { t } = useTranslation();
   const {
+    createRelation,
     relation: { getRelationByIssueIdRelationType },
   } = useIssueDetail();
   const count = getRelationByIssueIdRelationType(props.issueId, "blocked_by")?.length ?? 0;
@@ -49,18 +48,14 @@ export const PeekOverviewDependencies = observer(function PeekOverviewDependenci
         />
       ))}
       {!props.disabled ? (
-        <RelationActionButton
+        <TaskDependencyPicker
+          workspaceSlug={props.workspaceSlug}
+          projectId={props.projectId}
           issueId={props.issueId}
-          issueServiceType={EIssueServiceType.ISSUES}
-          relationTypes={dependencyTypes}
-          customButton={
-            <button
-              type="button"
-              className="inline-flex w-fit items-center gap-1 text-13 text-accent-primary hover:underline"
-            >
-              <Plus aria-hidden="true" className="size-3.5" /> Add dependency
-            </button>
-          }
+          excludedIds={dependencyTypes.flatMap((type) => getRelationByIssueIdRelationType(props.issueId, type) ?? [])}
+          onAdd={async (task, type) => {
+            await createRelation(props.workspaceSlug, props.projectId, props.issueId, type, [task.id]);
+          }}
         />
       ) : !count && !hasBlocking ? (
         <span className="text-13 text-tertiary">{t("common.none")}</span>

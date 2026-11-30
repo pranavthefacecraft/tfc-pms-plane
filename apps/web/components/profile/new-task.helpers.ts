@@ -6,6 +6,7 @@ import { IssueAttachmentService } from "@/services/issue/issue_attachment.servic
 import { IssueRelationService } from "@/services/issue/issue_relation.service";
 import type { TPersonalTaskData } from "@/services/personal-task.service";
 import { ProjectCollaboratorsService } from "@/services/project-collaborators.service";
+import type { TaskDependency } from "@/components/common/task-dependency-picker.helpers";
 
 export type TNewTaskDraft = TPersonalTaskData & {
   projectId: string;
@@ -14,7 +15,7 @@ export type TNewTaskDraft = TPersonalTaskData & {
   assignees: string[];
   stateId: string;
   fieldValues: Record<string, string>;
-  dependencies: { id: string; name: string }[];
+  dependencies: TaskDependency[];
   files: File[];
   subtasks: { id: string; name: string }[];
   inviteEmails?: string[];
@@ -30,6 +31,7 @@ const issues = new IssueService();
 const attachments = new IssueAttachmentService();
 const relations = new IssueRelationService();
 const collaborators = new ProjectCollaboratorsService();
+const dependencyKey = ({ id, relationType }: TaskDependency) => `${relationType}-${id}`;
 
 export const inviteTaskAssignees = (slug: string, projectId: string, issueId: string, emails: string[]) =>
   collaborators.invite(
@@ -126,25 +128,29 @@ export async function saveProjectTaskDetails(
       step("assignee-invitations", () => inviteTaskAssignees(slug, draft.projectId, issueId, inviteEmails))
     );
   }
-  const previousDependencies = new Set(initial?.dependencies.map(({ id }) => id));
-  const nextDependencies = new Set(draft.dependencies.map(({ id }) => id));
-  const added = draft.dependencies.filter(({ id }) => !previousDependencies.has(id));
-  if (added.length) {
-    operations.push(
-      step("dependencies", () =>
-        issues.createIssueRelation(slug, draft.projectId, issueId, {
-          related_list: added.map((task) => ({ relation_type: "blocked_by", related_issue: task.id })),
-        })
-      )
-    );
-  }
-  for (const id of previousDependencies) {
-    if (!nextDependencies.has(id)) {
+  const previousDependencies = new Set(initial?.dependencies.map(dependencyKey));
+  const nextDependencies = new Set(draft.dependencies.map(dependencyKey));
+  const added = draft.dependencies.filter((task) => !previousDependencies.has(dependencyKey(task)));
+  for (const relationType of ["blocked_by", "blocking"] as const) {
+    const ids = added.filter((task) => task.relationType === relationType).map((task) => task.id);
+    if (ids.length) {
       operations.push(
-        step(`remove-dependency-${id}`, () =>
+        step(`dependencies-${relationType}`, () =>
+          relations.createIssueRelations(slug, draft.projectId, issueId, {
+            relation_type: relationType,
+            issues: ids,
+          })
+        )
+      );
+    }
+  }
+  for (const task of initial?.dependencies ?? []) {
+    if (!nextDependencies.has(dependencyKey(task))) {
+      operations.push(
+        step(`remove-dependency-${dependencyKey(task)}`, () =>
           relations.deleteIssueRelation(slug, draft.projectId, issueId, {
-            relation_type: "blocked_by",
-            related_issue: id,
+            relation_type: task.relationType,
+            related_issue: task.id,
           })
         )
       );

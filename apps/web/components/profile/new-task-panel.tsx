@@ -607,7 +607,7 @@ function PrivateTaskFields({
           {!schedule && projectPicker}
           <TaskProperty label="Dependencies">
             <button type="button" disabled className="py-1 text-13 text-placeholder">
-              Add dependencies
+              Add dependency
             </button>
           </TaskProperty>
         </>

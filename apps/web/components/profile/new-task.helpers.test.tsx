@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { TNewTaskDraft, TTaskSaveProgress } from "./new-task.helpers";
-import { newTaskError, saveProjectTask, taskDescriptionHTML } from "./new-task.helpers";
+import { newTaskError, saveProjectTask, saveProjectTaskDetails, taskDescriptionHTML } from "./new-task.helpers";
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   upload: vi.fn(),
   field: vi.fn(),
   invite: vi.fn(),
+  removeRelation: vi.fn(),
 }));
 vi.mock("@/services/project-collaborators.service", () => ({
   ProjectCollaboratorsService: class {
@@ -17,7 +18,6 @@ vi.mock("@/services/project-collaborators.service", () => ({
 vi.mock("@/services/issue/issue.service", () => ({
   IssueService: class {
     createIssue = state.create;
-    createIssueRelation = state.relation;
   },
 }));
 vi.mock("@/services/issue/issue_attachment.service", () => ({
@@ -26,6 +26,12 @@ vi.mock("@/services/issue/issue_attachment.service", () => ({
   },
 }));
 vi.mock("@/components/projects/custom-fields/service", () => ({ customFields: { setValue: state.field } }));
+vi.mock("@/services/issue/issue_relation.service", () => ({
+  IssueRelationService: class {
+    deleteIssueRelation = state.removeRelation;
+    createIssueRelations = state.relation;
+  },
+}));
 
 const draft = (): TNewTaskDraft => ({
   name: "  Ship it  ",
@@ -37,7 +43,7 @@ const draft = (): TNewTaskDraft => ({
   assignees: ["teammate"],
   stateId: "todo",
   fieldValues: { stage: "copy", status: "review" },
-  dependencies: [{ id: "dependency", name: "Blocked by this" }],
+  dependencies: [{ id: "dependency", name: "Blocked by this", relationType: "blocked_by" }],
   files: [new File(["test"], "brief.txt")],
   subtasks: [{ id: "draft-subtask", name: "  Check it  " }],
 });
@@ -47,8 +53,48 @@ beforeEach(() => {
   state.relation.mockResolvedValue({});
   state.upload.mockResolvedValue({});
   state.field.mockResolvedValue({});
+  state.removeRelation.mockResolvedValue({});
 });
 
+it("saves each dependency direction and unlinks only removed relationships with their original direction", async () => {
+  const initial: Pick<TNewTaskDraft, "dependencies" | "fieldValues"> = {
+    fieldValues: {},
+    dependencies: [
+      { id: "prerequisite", name: "Prerequisite", relationType: "blocked_by" },
+      { id: "waiting", name: "Waiting", relationType: "blocking" },
+    ],
+  };
+  await saveProjectTaskDetails(
+    "team",
+    {
+      ...draft(),
+      fieldValues: {},
+      files: [],
+      subtasks: [],
+      dependencies: [
+        initial.dependencies[0],
+        { id: "next", name: "Next", relationType: "blocking" },
+        { id: "another", name: "Another prerequisite", relationType: "blocked_by" },
+      ],
+    },
+    "parent",
+    { completed: new Set() },
+    initial
+  );
+  expect(state.relation).toHaveBeenCalledTimes(2);
+  expect(state.relation).toHaveBeenCalledWith("team", "project", "parent", {
+    relation_type: "blocking",
+    issues: ["next"],
+  });
+  expect(state.relation).toHaveBeenCalledWith("team", "project", "parent", {
+    relation_type: "blocked_by",
+    issues: ["another"],
+  });
+  expect(state.removeRelation).toHaveBeenCalledExactlyOnceWith("team", "project", "parent", {
+    relation_type: "blocking",
+    related_issue: "waiting",
+  });
+});
 it("saves project properties, custom choices, dependencies, files and parent-linked subtasks", async () => {
   const data = draft();
   await saveProjectTask("team", data, { completed: new Set() });
@@ -64,7 +110,8 @@ it("saves project properties, custom choices, dependencies, files and parent-lin
   });
   expect(state.field).toHaveBeenCalledWith("team", "project", "parent", "status", "review");
   expect(state.relation).toHaveBeenCalledWith("team", "project", "parent", {
-    related_list: [{ relation_type: "blocked_by", related_issue: "dependency" }],
+    relation_type: "blocked_by",
+    issues: ["dependency"],
   });
   expect(state.upload).toHaveBeenCalledWith("team", "project", "parent", data.files[0]);
   expect(state.create).toHaveBeenNthCalledWith(2, "team", "project", {
@@ -87,6 +134,25 @@ it("retains confirmed progress and retries failed details without recreating the
   expect(state.relation).toHaveBeenCalledTimes(1);
   expect(state.field).toHaveBeenCalledTimes(2);
   expect(state.upload).toHaveBeenCalledTimes(2);
+});
+
+it("retries a failed dependency direction without resending the successful direction", async () => {
+  const progress: TTaskSaveProgress = { completed: new Set() };
+  const data: TNewTaskDraft = {
+    ...draft(),
+    dependencies: [
+      { id: "prerequisite", name: "Prerequisite", relationType: "blocked_by" },
+      { id: "waiting", name: "Waiting", relationType: "blocking" },
+    ],
+  };
+  state.relation.mockRejectedValueOnce(new Error("offline"));
+  await expect(saveProjectTask("team", data, progress)).rejects.toThrow("offline");
+  await saveProjectTask("team", data, progress);
+  expect(state.relation.mock.calls.map((call) => call[3].relation_type)).toEqual([
+    "blocked_by",
+    "blocking",
+    "blocked_by",
+  ]);
 });
 
 it("does not checkpoint a failed parent creation", async () => {

@@ -296,7 +296,7 @@ The New Task panel follows the Assigned to, Due date, Link to Project,
 Dependencies, Priority, Stage, Status, Attach File, Description, and Subtasks
 layout, with task name, optional start date, and an explicit Save button.
 No project creates a private personal task; choosing a joined project enables
-project members, blocked-by dependencies, attachments, and new subtasks.
+project members, blocked-by and blocking dependencies, attachments, and new subtasks.
 The assignee picker supports **Invite: email** when searching and **Invite by email**
 for project admins (including workspace admins who belong to the project).
 Saving adds existing eligible workspace editors immediately; new teammates receive
@@ -1217,6 +1217,10 @@ the tooltip; opening or removing the parent link works as before.
 The relation picker adds new links only. It excludes the current task and tasks
 already linked in either direction. With only two tasks already linked, an empty
 picker is expected; it does not mean the existing dependency is missing.
+New Task, Edit Task, and the compact task drawer share an **Add dependency** popup:
+choose **Blocked by** or **Blocking**, search tasks grouped by project, select a task,
+then click **Add dependency**. In the task forms, links remain draft changes until
+the form is saved; the task drawer saves each link immediately.
 
 ## License
 

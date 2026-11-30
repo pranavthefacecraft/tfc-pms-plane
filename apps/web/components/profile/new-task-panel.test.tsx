@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   refresh: vi.fn(),
   fetchIssue: vi.fn(),
   fetchMembers: vi.fn(),
+  search: vi.fn(),
   role: 20,
 }));
 vi.mock("@/hooks/use-issues-actions", () => ({ useIssuesActions: () => ({ updateIssue: state.update }) }));
@@ -60,8 +61,12 @@ vi.mock("@/components/editor/rich-text", () => ({
 }));
 vi.mock("@/services/issue/issue_relation.service", () => ({
   IssueRelationService: class {
-    listIssueRelations = async () => ({ blocked_by: [{ id: "previous", name: "Previous dependency" }] });
+    listIssueRelations = async () => ({
+      blocked_by: [{ id: "previous", name: "Previous dependency" }],
+      blocking: [{ id: "waiting", name: "Waiting task" }],
+    });
     deleteIssueRelation = state.removeRelation;
+    createIssueRelations = state.relation;
   },
 }));
 vi.mock("@plane/blocks/select", () => ({ useSelectContext: () => ({ close: state.pickerClose }) }));
@@ -96,7 +101,6 @@ vi.mock("@/services/personal-task.service", () => ({ personalTaskService: { crea
 vi.mock("@/services/issue/issue.service", () => ({
   IssueService: class {
     createIssue = state.issue;
-    createIssueRelation = state.relation;
     retrieve = state.retrieve;
     subIssues = async () => ({ sub_issues: [{ id: "child", name: "Existing subtask" }] });
   },
@@ -146,16 +150,10 @@ vi.mock("@/components/dropdowns/member/member-select", () => ({
     );
   },
 }));
-vi.mock("@/components/core/modals/existing-issues-list-modal", () => ({
-  ExistingIssuesListModal: ({
-    handleOnSubmit,
-  }: {
-    handleOnSubmit: (tasks: { id: string; name: string }[]) => Promise<void>;
-  }) => (
-    <button type="button" onClick={() => void handleOnSubmit([{ id: "dependency", name: "Write copy" }])}>
-      Choose dependency
-    </button>
-  ),
+vi.mock("@/services/project", () => ({
+  ProjectService: class {
+    projectIssuesSearch = state.search;
+  },
 }));
 vi.mock("@/components/common/task-form-content", async () => {
   const { Dialog } = await import("@base-ui/react/dialog");
@@ -192,6 +190,9 @@ beforeEach(() => {
   state.update.mockResolvedValue(undefined);
   state.refresh.mockResolvedValue(undefined);
   state.removeRelation.mockResolvedValue(undefined);
+  state.search.mockResolvedValue([
+    { id: "dependency", name: "Write copy", project_id: "project", project__name: "Marketing" },
+  ]);
   state.retrieve.mockResolvedValue({
     id: "issue",
     name: "Existing task",
@@ -257,6 +258,19 @@ async function save() {
   await act(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 }
 
+async function chooseDependency(direction = "Blocked by") {
+  await act(async () => button("Add dependency").click());
+  const popup = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Add Dependency"]')!;
+  const radio = (label: string) =>
+    [...popup.querySelectorAll("label")].find((item) => item.textContent === label)!.querySelector("input")!;
+  await act(async () => radio(direction).click());
+  await act(async () => radio("Write copy").click());
+  expect(state.relation).not.toHaveBeenCalled();
+  await act(async () =>
+    [...popup.querySelectorAll("button")].find((item) => item.textContent === "Add dependency")!.click()
+  );
+}
+
 async function renderEdit() {
   await act(() =>
     root.render(
@@ -275,6 +289,7 @@ it("prefills the shared task form and discards edits on cancel", async () => {
   expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Existing task");
   expect(host.querySelector<HTMLSelectElement>('[aria-label="Status"]')?.value).toBe("approved");
   expect(host.textContent).toContain("Previous dependency");
+  expect(host.textContent).toContain("Waiting task");
   expect(host.textContent).toContain("brief.pdf");
   expect(host.textContent).toContain("Existing subtask");
   expect(host.querySelector("[data-description]")?.getAttribute("data-description")).toContain("<strong>");
@@ -291,8 +306,7 @@ it("updates the existing task and only saves changed fields and dependencies", a
   await act(() =>
     host.querySelector<HTMLButtonElement>('[aria-label="Remove dependency Previous dependency"]')!.click()
   );
-  await act(() => button("Add dependencies").click());
-  await act(() => button("Choose dependency").click());
+  await chooseDependency();
   await save();
   expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { name: "Updated task" });
   expect(state.removeRelation).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", {
@@ -300,11 +314,26 @@ it("updates the existing task and only saves changed fields and dependencies", a
     related_issue: "previous",
   });
   expect(state.relation).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", {
-    related_list: [{ relation_type: "blocked_by", related_issue: "dependency" }],
+    relation_type: "blocked_by",
+    issues: ["dependency"],
   });
   expect(state.setField).not.toHaveBeenCalled();
   expect(state.issue).not.toHaveBeenCalled();
   expect(state.close).toHaveBeenCalledOnce();
+});
+
+it("keeps both dependency directions in the edit draft and saves a new Blocking link only on submit", async () => {
+  await renderEdit();
+  await chooseDependency("Blocking");
+  expect(state.update).not.toHaveBeenCalled();
+  expect(state.relation).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Waiting task");
+  await save();
+  expect(state.relation).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", {
+    relation_type: "blocking",
+    issues: ["dependency"],
+  });
+  expect(state.removeRelation).not.toHaveBeenCalled();
 });
 
 it("saves Section changes when editing an existing task", async () => {
@@ -351,7 +380,7 @@ it("matches the field list and keeps project-only actions disabled for private t
   ])
     expect(host.textContent).toContain(field);
   expect(host.textContent).not.toContain("Start date");
-  expect(button("Add dependencies").disabled).toBe(true);
+  expect(button("Add dependency").disabled).toBe(true);
   expect(button("+ Add subtask").disabled).toBe(true);
   expect(host.querySelector<HTMLInputElement>('[type="file"]')?.disabled).toBe(true);
   expect(button("Save").disabled).toBe(true);
@@ -436,7 +465,7 @@ it("enables real project fields without losing task content when choosing a proj
   await change("Task name", "Keep title");
   await change("Link to Project", "project");
   expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Keep title");
-  expect(button("Add dependencies").disabled).toBe(false);
+  expect(button("Add dependency").disabled).toBe(false);
   expect(button("+ Add subtask").disabled).toBe(false);
   expect(host.querySelector<HTMLInputElement>('[type="file"]')?.disabled).toBe(false);
   await change("Assigned to", "teammate");
@@ -444,9 +473,14 @@ it("enables real project fields without losing task content when choosing a proj
   await change("Status", "approved");
   await act(() => button("+ Add subtask").click());
   expect(host.querySelector('[aria-label="Subtask 1"]')).not.toBeNull();
-  await act(() => button("Add dependencies").click());
-  await act(() => button("Choose dependency").click());
+  await chooseDependency("Blocking");
   expect(host.textContent).toContain("Write copy");
+  await change("Subtask 1", "Check copy");
+  await save();
+  expect(state.relation).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", {
+    relation_type: "blocking",
+    issues: ["dependency"],
+  });
 });
 
 it("resets project-specific selections when returning to a private task", async () => {

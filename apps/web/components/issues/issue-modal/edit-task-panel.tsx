@@ -53,7 +53,10 @@ async function loadTask(slug: string, projectId: string, issueId: string) {
       fieldValues: Object.fromEntries(
         Object.entries(values).flatMap(([id, value]) => (typeof value === "string" ? [[id, value]] : []))
       ),
-      dependencies: related.blocked_by.map(({ id, name }) => ({ id, name })),
+      dependencies: [
+        ...related.blocked_by.map(({ id, name }) => ({ id, name, relationType: "blocked_by" as const })),
+        ...related.blocking.map(({ id, name }) => ({ id, name, relationType: "blocking" as const })),
+      ],
     } satisfies Partial<TNewTaskDraft>,
     attachments: attached.map(({ id, attributes }) => ({ id, name: attributes.name })),
     subtasks: Array.isArray(children.sub_issues) ? children.sub_issues : Object.values(children.sub_issues).flat(),
