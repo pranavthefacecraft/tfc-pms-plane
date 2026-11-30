@@ -11,6 +11,16 @@ import type { TaskDependencyType } from "./task-dependency-picker.helpers";
 const projects = new ProjectService();
 type TaskGroup = { name: string; tasks: ISearchIssueResponse[] };
 
+function groupDependencyTasks(tasks: ISearchIssueResponse[]) {
+  const grouped = new Map<string, TaskGroup>();
+  for (const task of tasks) {
+    const group = grouped.get(task.project_id);
+    if (group) group.tasks.push(task);
+    else grouped.set(task.project_id, { name: task.project__name, tasks: [task] });
+  }
+  return grouped;
+}
+
 function DependencyResults({
   loading,
   failed,
@@ -98,9 +108,11 @@ export function TaskDependencyPicker({
   const [saveError, setSaveError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const groupId = useId();
-  const search = useDebounce(query, 300);
+  const queryText = query.trim();
+  const search = useDebounce(queryText, 300);
+  const searchReady = !!queryText && search === queryText;
   const { data, error, isLoading, mutate } = useSWR(
-    open && !disabled ? ["task-dependency-search", workspaceSlug, projectId, issueId, search] : null,
+    open && !disabled && searchReady ? ["task-dependency-search", workspaceSlug, projectId, issueId, search] : null,
     () =>
       projects.projectIssuesSearch(workspaceSlug, projectId, {
         search,
@@ -111,12 +123,7 @@ export function TaskDependencyPicker({
   );
   const excluded = new Set([issueId, ...excludedIds]);
   const tasks = (data ?? []).filter((task) => !excluded.has(task.id));
-  const grouped = new Map<string, TaskGroup>();
-  for (const task of tasks) {
-    const group = grouped.get(task.project_id);
-    if (group) group.tasks.push(task);
-    else grouped.set(task.project_id, { name: task.project__name, tasks: [task] });
-  }
+  const grouped = groupDependencyTasks(tasks);
   const selected = tasks.find((task) => task.id === selectedId);
   const addDependency = async () => {
     if (!selected || busy || disabled) return;
@@ -193,7 +200,7 @@ export function TaskDependencyPicker({
                 <br />
                 Blocking: the linked task waits.
               </p>
-              <div className="focus-within:ring-accent-primary flex items-center gap-2 rounded-lg border border-subtle bg-surface-1 px-3 py-2.5 focus-within:ring-1">
+              <div className="flex items-center gap-2 rounded-lg border border-[#D5DBE5] bg-surface-1 px-3 py-2.5 focus-within:ring-1 focus-within:ring-[#135DDD]/15">
                 <Search aria-hidden="true" className="size-4 shrink-0" />
                 <input
                   ref={input}
@@ -202,7 +209,7 @@ export function TaskDependencyPicker({
                   placeholder="Search tasks"
                   value={query}
                   disabled={busy}
-                  className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-placeholder"
+                  className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-14 leading-5 text-primary shadow-none outline-none placeholder:text-[#667A98] focus:ring-0"
                   onChange={(event) => {
                     setQuery(event.target.value);
                     setSelectedId("");
@@ -213,16 +220,18 @@ export function TaskDependencyPicker({
                 />
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
               </div>
-              <DependencyResults
-                loading={isLoading}
-                failed={!!error}
-                retry={() => void mutate()}
-                groups={grouped}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                groupId={groupId}
-                disabled={busy}
-              />
+              {queryText && (
+                <DependencyResults
+                  loading={!searchReady || isLoading}
+                  failed={!!error}
+                  retry={() => void mutate()}
+                  groups={grouped}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  groupId={groupId}
+                  disabled={busy}
+                />
+              )}
               {saveError && (
                 <p role="alert" className="text-danger-primary">
                   {saveError}

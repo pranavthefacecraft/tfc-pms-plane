@@ -263,6 +263,11 @@ async function chooseDependency(direction = "Blocked by") {
   const popup = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Add Dependency"]')!;
   const radio = (label: string) =>
     [...popup.querySelectorAll("label")].find((item) => item.textContent === label)!.querySelector("input")!;
+  await change("Search tasks", "Write copy");
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(popup.textContent).toContain("Write copy");
+  });
   await act(async () => radio(direction).click());
   await act(async () => radio("Write copy").click());
   expect(state.relation).not.toHaveBeenCalled();

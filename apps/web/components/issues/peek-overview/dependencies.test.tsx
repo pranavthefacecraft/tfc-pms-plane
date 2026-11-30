@@ -62,6 +62,7 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
   else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
@@ -81,6 +82,24 @@ async function render(disabled = false) {
 async function open() {
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
 }
+async function typeSearch(value: string) {
+  await act(async () => {
+    const input = popup().querySelector<HTMLInputElement>('[aria-label="Search tasks"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+async function searchFor(value: string) {
+  await typeSearch(value);
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(state.search).toHaveBeenLastCalledWith(
+      "workspace",
+      "project",
+      expect.objectContaining({ search: value.trim() })
+    );
+  });
+}
 
 it("searches project-grouped tasks, excludes self and existing links, and saves the chosen direction immediately", async () => {
   await render();
@@ -88,26 +107,22 @@ it("searches project-grouped tasks, excludes self and existing links, and saves 
   expect(popup().textContent).toContain("Blocked by: this task waits.");
   expect(radio("Blocked by").checked).toBe(true);
   expect(add().disabled).toBe(true);
+  expect(state.search).not.toHaveBeenCalled();
+  expect(popup().textContent).not.toContain("Website Redesign");
+  await searchFor("i");
   expect(popup().textContent).toContain("Website Redesign");
   expect(popup().textContent).toContain("Content");
   expect(popup().textContent).not.toContain("Current task");
   expect(popup().textContent).not.toContain("Existing prerequisite");
   expect(popup().textContent).not.toContain("Existing waiting task");
-  await act(async () => {
-    const input = popup().querySelector<HTMLInputElement>('[aria-label="Search tasks"]')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Wireframes");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+  await searchFor("Wireframes");
+  expect(state.search).toHaveBeenLastCalledWith("workspace", "project", {
+    search: "Wireframes",
+    workspace_search: true,
+    issue_relation: true,
+    issue_id: "task",
   });
-  await vi.waitFor(async () => {
-    await act(async () => {});
-    expect(state.search).toHaveBeenLastCalledWith("workspace", "project", {
-      search: "Wireframes",
-      workspace_search: true,
-      issue_relation: true,
-      issue_id: "task",
-    });
-    expect(popup().textContent).not.toContain("Write copy");
-  });
+  expect(popup().textContent).not.toContain("Write copy");
   await act(async () => radio("Blocking").click());
   await act(async () => radio("Prepare Homepage Wireframes").click());
   expect(state.create).not.toHaveBeenCalled();
@@ -115,10 +130,45 @@ it("searches project-grouped tasks, excludes self and existing links, and saves 
   expect(state.create).toHaveBeenCalledExactlyOnceWith("workspace", "project", "task", "blocking", ["wireframes"]);
 });
 
+it("keeps blank searches empty and clears stale results and selection as soon as the query changes", async () => {
+  await render();
+  await open();
+  vi.useFakeTimers();
+  await typeSearch("   ");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(350);
+  });
+  expect(state.search).not.toHaveBeenCalled();
+  expect(popup().querySelector('[role="status"]')).toBeNull();
+  expect(popup().querySelectorAll('input[type="radio"]')).toHaveLength(2);
+  await typeSearch("Wireframes");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(350);
+  });
+  await act(async () => radio("Prepare Homepage Wireframes").click());
+  expect(add().disabled).toBe(false);
+  await typeSearch("copy");
+  expect(popup().textContent).not.toContain("Prepare Homepage Wireframes");
+  expect(add().disabled).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(350);
+  });
+  expect(popup().textContent).toContain("Write copy");
+  await typeSearch("");
+  expect(popup().textContent).not.toContain("Write copy");
+  expect(popup().querySelector('[role="status"]')).toBeNull();
+  expect(add().disabled).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(350);
+  });
+  expect(state.search).toHaveBeenCalledTimes(2);
+});
+
 it("shows failed searches explicitly and lets the user retry", async () => {
   state.search.mockRejectedValueOnce(new Error("offline"));
   await render();
   await open();
+  await searchFor("Wireframes");
   expect(popup().querySelector('[role="alert"]')?.textContent).toContain("Tasks could not be loaded");
   expect(add().disabled).toBe(true);
   await act(async () => [...popup().querySelectorAll("button")].find((item) => item.textContent === "Retry")!.click());
@@ -131,6 +181,7 @@ it("preserves the selection when saving fails and supports retrying without dism
   state.create.mockRejectedValueOnce(new Error("offline"));
   await render();
   await open();
+  await searchFor("Wireframes");
   await act(async () => radio("Prepare Homepage Wireframes").click());
   await act(async () => add().click());
   expect(popup().querySelector('[role="alert"]')?.textContent).toContain("Could not add the dependency");

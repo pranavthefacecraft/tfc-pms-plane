@@ -1221,6 +1221,8 @@ New Task, Edit Task, and the compact task drawer share an **Add dependency** pop
 choose **Blocked by** or **Blocking**, search tasks grouped by project, select a task,
 then click **Add dependency**. In the task forms, links remain draft changes until
 the form is saved; the task drawer saves each link immediately.
+No task list is loaded or shown until a non-empty search is entered; clearing the
+search hides the results and clears the pending selection.
 
 ## License
 
