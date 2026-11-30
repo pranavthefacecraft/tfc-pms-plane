@@ -293,7 +293,7 @@ describe("ProjectList", () => {
     const menu = document.body.querySelector('[role="menu"]')!;
     expect(menu.textContent).toContain("Set Priority");
     const options = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-    expect(options.map((option) => option.textContent?.trim())).toEqual([
+    expect(options.map((option) => option.querySelector(".truncate")?.textContent)).toEqual([
       "No Priority",
       "Low",
       "Medium",
@@ -301,6 +301,12 @@ describe("ProjectList", () => {
       "Urgent",
     ]);
     expect(options[2].getAttribute("aria-checked")).toBe("true");
+    const selectedBadge = options[2].querySelector(':scope > span[aria-hidden="true"]')!;
+    const selectedTick = options[2].querySelector("[data-checked]")!;
+    expect(selectedBadge.textContent).toBe("Medium");
+    expect(selectedTick.querySelector("svg")).not.toBeNull();
+    expect(selectedBadge.contains(selectedTick)).toBe(false);
+    expect(options[2].parentElement?.className).not.toContain("bg-");
 
     await act(async () => options[3].click());
     expect(mocks.updateIssue).toHaveBeenCalledExactlyOnceWith("acme", "p1", "t1", { priority: "high" });

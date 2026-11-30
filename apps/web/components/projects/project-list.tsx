@@ -96,7 +96,9 @@ function TaskPriority({
       />
       <MenuContent align="start">
         <MenuGroup>
-          <MenuLabel>Set Priority</MenuLabel>
+          <MenuLabel>
+            <span className="text-18 leading-6 font-semibold text-primary">Set Priority</span>
+          </MenuLabel>
           <MenuRadioGroup
             value={priority}
             onValueChange={(value) => {
@@ -105,13 +107,18 @@ function TaskPriority({
             }}
           >
             {priorityOptions.map((option) => (
-              <div
-                key={option}
-                className={`[&>[role=menuitemradio][data-highlighted]]:ring-accent-primary mb-1 rounded-md [&>[role=menuitemradio]]:bg-transparent! [&>[role=menuitemradio]]:text-inherit! [&>[role=menuitemradio][data-highlighted]]:ring-2 [&>[role=menuitemradio][data-highlighted]]:ring-inset ${option === "none" ? "text-primary" : option === "low" ? "bg-[#C8D9F5] text-[#3A4D66]" : taskPriorityColors[option]}`}
-              >
+              <div key={option} className="[&_.truncate]:sr-only [&>[role=menuitemradio]]:min-h-12">
                 <MenuRadioItem
                   value={option}
                   label={option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
+                  icon={
+                    <span
+                      aria-hidden="true"
+                      className={`shrink-0 rounded-md px-2 py-1.5 text-16 leading-5 ${option === "none" ? "text-primary" : taskPriorityColors[option]}`}
+                    >
+                      {option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
+                    </span>
+                  }
                   closeOnClick
                 />
               </div>
