@@ -103,6 +103,7 @@ async function searchFor(value: string) {
 
 it("searches project-grouped tasks, excludes self and existing links, and saves the chosen direction immediately", async () => {
   await render();
+  expect(host.querySelector("button")?.nextElementSibling?.textContent).toBe("Waiting for 1 linked task");
   await open();
   expect(popup().textContent).toContain("Blocked by: this task waits.");
   expect(radio("Blocked by").checked).toBe(true);

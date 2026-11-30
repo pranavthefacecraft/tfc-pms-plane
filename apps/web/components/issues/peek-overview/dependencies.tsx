@@ -33,6 +33,19 @@ export const PeekOverviewDependencies = observer(function PeekOverviewDependenci
       label={t("common.dependencies")}
       childrenClassName="min-w-0 flex-col items-stretch gap-1.5 py-1"
     >
+      {!props.disabled ? (
+        <TaskDependencyPicker
+          workspaceSlug={props.workspaceSlug}
+          projectId={props.projectId}
+          issueId={props.issueId}
+          excludedIds={dependencyTypes.flatMap((type) => getRelationByIssueIdRelationType(props.issueId, type) ?? [])}
+          onAdd={async (task, type) => {
+            await createRelation(props.workspaceSlug, props.projectId, props.issueId, type, [task.id]);
+          }}
+        />
+      ) : !count && !hasBlocking ? (
+        <span className="text-13 text-tertiary">{t("common.none")}</span>
+      ) : null}
       {count > 0 && (
         <p className="text-13 text-tertiary">
           Waiting for {count} linked {count === 1 ? "task" : "tasks"}
@@ -47,19 +60,6 @@ export const PeekOverviewDependencies = observer(function PeekOverviewDependenci
           presentation="dependency"
         />
       ))}
-      {!props.disabled ? (
-        <TaskDependencyPicker
-          workspaceSlug={props.workspaceSlug}
-          projectId={props.projectId}
-          issueId={props.issueId}
-          excludedIds={dependencyTypes.flatMap((type) => getRelationByIssueIdRelationType(props.issueId, type) ?? [])}
-          onAdd={async (task, type) => {
-            await createRelation(props.workspaceSlug, props.projectId, props.issueId, type, [task.id]);
-          }}
-        />
-      ) : !count && !hasBlocking ? (
-        <span className="text-13 text-tertiary">{t("common.none")}</span>
-      ) : null}
     </SidebarPropertyListItem>
   );
 });

@@ -1223,6 +1223,7 @@ then click **Add dependency**. In the task forms, links remain draft changes unt
 the form is saved; the task drawer saves each link immediately.
 No task list is loaded or shown until a non-empty search is entered; clearing the
 search hides the results and clears the pending selection.
+The compact drawer places **+ Add dependency** above the waiting summary and linked tasks.
 
 ## License
 
