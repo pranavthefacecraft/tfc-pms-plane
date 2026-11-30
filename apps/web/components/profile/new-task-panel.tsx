@@ -1,13 +1,15 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { observer } from "mobx-react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { Dialog, DialogTitle } from "@makeplane/propel/components/dialog";
 import type { DialogImperativeActions } from "@makeplane/propel/components/dialog";
 import type { TIssue } from "@plane/types";
 import { Button } from "@makeplane/propel/components/button";
 import { setToast } from "@plane/blocks/toast";
 import { TaskFormContent } from "@/components/common/task-form-content";
+import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
+import { PRIORITY_LABELS, taskPriorityColors } from "@/components/projects/project-list.helpers";
 import { TaskDateField } from "./task-date-field";
 import { PersonalTaskStageSelect } from "./personal-task-stage-select";
 import { useProject } from "@/hooks/store/use-project";
@@ -45,14 +47,6 @@ type Props = {
     subtasks: { id: string; name: string }[];
   };
 };
-
-const priorities = [
-  { value: "urgent", label: "Urgent" },
-  { value: "high", label: "High" },
-  { value: "medium", label: "Normal" },
-  { value: "low", label: "Low" },
-  { value: "none", label: "None" },
-] as const;
 
 function useNewTaskForm({
   workspaceSlug,
@@ -459,22 +453,18 @@ function TaskPriority({
 }) {
   return (
     <TaskProperty label="Priority">
-      <select
-        aria-label="Priority"
-        className={taskValueClass}
-        value={draft.priority}
-        disabled={disabled}
-        onChange={(event) => {
-          const priority = priorities.find((item) => item.value === event.target.value)?.value;
-          if (priority) onChange({ priority });
-        }}
-      >
-        {priorities.map((priority) => (
-          <option key={priority.value} value={priority.value}>
-            {priority.label}
-          </option>
-        ))}
-      </select>
+      <TaskPriorityMenu value={draft.priority} disabled={disabled} onChange={(priority) => onChange({ priority })}>
+        <button
+          type="button"
+          aria-label="Priority"
+          className={`inline-flex items-center gap-1 text-left ${taskValueClass}`}
+        >
+          <span className={`rounded-md px-2 py-0.5 ${taskPriorityColors[draft.priority]}`}>
+            {PRIORITY_LABELS[draft.priority]}
+          </span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        </button>
+      </TaskPriorityMenu>
     </TaskProperty>
   );
 }

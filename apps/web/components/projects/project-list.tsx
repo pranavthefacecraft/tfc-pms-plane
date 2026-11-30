@@ -20,6 +20,7 @@ import { DateSelect } from "@plane/blocks/property-select";
 import type { TIssuePriorities } from "@plane/types";
 import { getDate, renderFormattedPayloadDate } from "@plane/utils";
 import { CollaboratorAvatars, collaboratorAddButtonClass } from "@/components/common/collaborator-avatars";
+import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
 import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
 import type { TaskSortOrder } from "@/components/common/task-sort";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
@@ -68,7 +69,6 @@ const sectionClasses: Record<string, string> = {
   done: "text-emerald-700 dark:text-emerald-300",
 };
 const badge = "inline-flex min-h-6 items-center gap-1 whitespace-nowrap px-2 text-14 leading-5 font-medium";
-const priorityOptions = ["none", "low", "medium", "high", "urgent"] as const satisfies readonly TIssuePriorities[];
 
 function TaskPriority({
   task,
@@ -81,55 +81,19 @@ function TaskPriority({
   if (!canEdit) return <span className={className}>{PRIORITY_LABELS[priority]}</span>;
 
   return (
-    <Menu>
-      <MenuTrigger
-        disabled={busy.has(task.id)}
-        render={
-          <button
-            type="button"
-            className={`${className} cursor-pointer disabled:cursor-wait`}
-            aria-label={`Set priority for ${task.name}: ${PRIORITY_LABELS[priority]}`}
-          >
-            {PRIORITY_LABELS[priority]}
-          </button>
-        }
-      />
-      <MenuContent align="start">
-        <MenuGroup>
-          <MenuLabel>
-            <span className="text-14 leading-5 font-semibold text-primary">Set Priority</span>
-          </MenuLabel>
-          <MenuRadioGroup
-            value={priority}
-            onValueChange={(value) => {
-              const next = priorityOptions.find((option) => option === value);
-              if (next && next !== priority) void onSetPriority(task, next);
-            }}
-          >
-            {priorityOptions.map((option) => (
-              <div
-                key={option}
-                className="[&>[role=menuitemradio]:focus-visible]:outline-accent-primary mx-2 mb-2 last:mb-0 [&_.truncate]:sr-only [&>[role=menuitemradio]]:h-auto [&>[role=menuitemradio]]:bg-transparent! [&>[role=menuitemradio]]:p-0 [&>[role=menuitemradio]:focus-visible]:outline-2 [&>[role=menuitemradio][data-highlighted]>[data-unchecked]]:visible"
-              >
-                <MenuRadioItem
-                  value={option}
-                  label={option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
-                  icon={
-                    <span
-                      aria-hidden="true"
-                      className={`shrink-0 rounded-md py-1 text-14 leading-5 ${option === "none" ? "text-primary" : `px-[11px] ${taskPriorityColors[option]}`}`}
-                    >
-                      {option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
-                    </span>
-                  }
-                  closeOnClick
-                />
-              </div>
-            ))}
-          </MenuRadioGroup>
-        </MenuGroup>
-      </MenuContent>
-    </Menu>
+    <TaskPriorityMenu
+      value={priority}
+      onChange={(value) => void onSetPriority(task, value)}
+      disabled={busy.has(task.id)}
+    >
+      <button
+        type="button"
+        className={`${className} cursor-pointer disabled:cursor-wait`}
+        aria-label={`Set priority for ${task.name}: ${PRIORITY_LABELS[priority]}`}
+      >
+        {PRIORITY_LABELS[priority]}
+      </button>
+    </TaskPriorityMenu>
   );
 }
 

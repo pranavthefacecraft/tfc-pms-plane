@@ -5,6 +5,7 @@
  */
 
 import { observer } from "mobx-react";
+import { ChevronDown } from "lucide-react";
 // i18n
 import { useTranslation } from "@plane/i18n";
 // components
@@ -13,8 +14,8 @@ import { ButtonAvatars } from "@/components/dropdowns/member/avatar";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { SectionSelect } from "@/components/project-sections/section-select";
 import { SidebarPropertyListItem } from "@/components/common/layout/sidebar/property-list-item";
-import { TaskDetailChoice } from "@/components/common/task-detail-choice";
-import { LIST_PRIORITY_OPTIONS, taskPriorityColors } from "@/components/projects/project-list.helpers";
+import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
+import { PRIORITY_LABELS, taskPriorityColors } from "@/components/projects/project-list.helpers";
 // helpers
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
@@ -52,22 +53,31 @@ export const PeekOverviewPriority = observer(function PeekOverviewPriority({
   const label = t("common.priority");
   const updatePriority = (value: typeof priority) =>
     issueOperations.update(workspaceSlug, projectId, issueId, { priority: value });
+  const priorityLabel = (priority === "none" ? t("common.none") : t(priority)) || PRIORITY_LABELS[priority];
+  const display = (
+    <span className={`rounded-md px-2 py-0.5 text-13 leading-5 font-medium ${taskPriorityColors[priority]}`}>
+      {priorityLabel}
+    </span>
+  );
 
   return (
     <SidebarPropertyListItem appearance="task-detail" label={label}>
       {compact ? (
-        <TaskDetailChoice
-          testId="work-item-priority-select"
-          label={label}
-          value={priority}
-          options={LIST_PRIORITY_OPTIONS.map((option) => ({
-            id: option.id,
-            label: (option.id === "none" ? t("common.none") : t(option.id)) || option.label,
-          }))}
-          onChange={updatePriority}
-          disabled={disabled}
-          valueClassName={`rounded-md px-2 py-0.5 text-13 leading-5 font-medium ${taskPriorityColors[priority]}`}
-        />
+        disabled ? (
+          display
+        ) : (
+          <TaskPriorityMenu value={priority} onChange={updatePriority}>
+            <button
+              type="button"
+              data-testid="work-item-priority-select"
+              aria-label={`${label}: ${priorityLabel}`}
+              className="inline-flex min-h-7.5 max-w-full items-center gap-1 rounded-md text-primary hover:bg-layer-transparent-hover"
+            >
+              {display}
+              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+            </button>
+          </TaskPriorityMenu>
+        )
       ) : (
         <PrioritySelect
           testId="work-item-priority-select"

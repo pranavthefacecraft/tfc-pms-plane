@@ -170,10 +170,20 @@ vi.mock("@/components/common/task-form-content", async () => {
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 beforeEach(() => {
   vi.resetAllMocks();
   state.role = 20;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   state.create.mockResolvedValue({ id: "private", name: "My task" });
   state.issue.mockResolvedValue({ id: "issue", name: "My task" });
   state.setField.mockResolvedValue({});
@@ -207,6 +217,8 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+  else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 const button = (text: string) => Array.from(host.querySelectorAll("button")).find((item) => item.textContent === text)!;
 async function render(defaults?: Partial<TNewTaskDraft>, schedule = false) {
@@ -225,6 +237,15 @@ async function render(defaults?: Partial<TNewTaskDraft>, schedule = false) {
   );
 }
 async function change(label: string, value: string) {
+  if (label === "Priority") {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Priority"]')!.click());
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) =>
+        item.querySelector(".truncate")?.textContent?.toLowerCase() === (value === "none" ? "no priority" : value)
+    )!;
+    await act(async () => option.click());
+    return;
+  }
   const input = document.body.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${label}"]`)!;
   await act(() => {
     const prototype = input.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -302,6 +323,15 @@ it("saves Section changes when editing an existing task", async () => {
   await change("Section", "");
   await save();
   expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { section_id: null });
+});
+
+it("uses the shared priority menu when editing and saves the priority only on submit", async () => {
+  await renderEdit();
+  await change("Priority", "high");
+  expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("High");
+  expect(state.update).not.toHaveBeenCalled();
+  await save();
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { priority: "high" });
 });
 
 it("matches the field list and keeps project-only actions disabled for private tasks", async () => {
@@ -539,12 +569,15 @@ it.each([true, false])("invites by email on an existing task (already a teammate
   const send = Array.from(document.body.querySelectorAll("button")).find(
     (item) => item.textContent === "Send invitation"
   )!;
-  await act(() => send.click());
+  await act(async () => send.click());
   expect(state.invite).toHaveBeenCalledExactlyOnceWith("team", "project", [{ email, role: 15 }], "issue");
   expect(state.fetchIssue).toHaveBeenCalledTimes(existing ? 1 : 0);
   expect(state.fetchMembers).toHaveBeenCalledTimes(existing ? 1 : 0);
   expect(state.update).not.toHaveBeenCalled();
-  expect(document.body.querySelector('[aria-label="Invite email"]')).toBeNull();
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(document.body.querySelector('[aria-label="Invite email"]')).toBeNull();
+  });
 });
 
 it("offers the inline invite action only after opening the dropdown", async () => {
@@ -558,8 +591,11 @@ it("offers the inline invite action only after opening the dropdown", async () =
   expect(host.contains(dialog)).toBe(false);
   const input = dialog!.querySelector<HTMLInputElement>('[aria-label="Invite email"]')!;
   expect(input.value).toBe("");
-  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  expect(document.body.querySelector('[aria-label="Invite email"]')).toBeNull();
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(document.body.querySelector('[aria-label="Invite email"]')).toBeNull();
+  });
   expect(state.invite).not.toHaveBeenCalled();
 });
 

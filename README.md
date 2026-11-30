@@ -718,6 +718,8 @@ name. Guests can view but not add or complete tasks, and restricted guests only 
 they created. The list shows up to 1,000 tasks; the sidebar **Work items** page is
 unchanged and still offers the full list layout. **+ Add Stage** below the list creates a
 new project section (the same stages Board shows as columns); a blank project with no sections or tasks shows only this button.
+The same priority menu is used in New Task, Edit Task, and the task detail drawer;
+form selections are saved only when the form is submitted.
 
 ### Project Board
 
