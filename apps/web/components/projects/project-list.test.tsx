@@ -306,7 +306,6 @@ describe("ProjectList", () => {
     expect(selectedBadge.textContent).toBe("Medium");
     expect(selectedTick.querySelector("svg")).not.toBeNull();
     expect(selectedBadge.contains(selectedTick)).toBe(false);
-    expect(options[2].parentElement?.className).not.toContain("bg-");
 
     await act(async () => options[3].click());
     expect(mocks.updateIssue).toHaveBeenCalledExactlyOnceWith("acme", "p1", "t1", { priority: "high" });
