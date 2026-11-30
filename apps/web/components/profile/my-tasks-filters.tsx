@@ -24,16 +24,18 @@ export function CheckboxGroup({
   options,
   selected,
   onToggle,
+  hideTitle = false,
 }: {
   title: string;
   options: readonly TOption[];
   selected: readonly string[];
   onToggle: (id: string) => void;
+  hideTitle?: boolean;
 }) {
   const checked = new Set(selected);
   return (
     <fieldset className="flex flex-col gap-2.5">
-      <legend className="mb-2 text-14 font-semibold text-primary">{title}</legend>
+      <legend className={hideTitle ? "sr-only" : "mb-2 text-14 font-semibold text-primary"}>{title}</legend>
       {options.map(({ id, label }) => (
         <label key={id} className="flex cursor-pointer items-center gap-3 text-13 text-primary">
           <input

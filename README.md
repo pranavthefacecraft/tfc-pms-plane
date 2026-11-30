@@ -713,7 +713,10 @@ hovered option, outside the color box; hovering does not change the saved priori
 All priority options, including Urgent, remain available. Clicking a name
 opens the task's peek view. **+ Add task** creates a task in the project's default
 section, and **+ Add task in <section>** creates one in that section. **Filter** has
-Status, Priority, Due date and Collaborators checkboxes, and the search icon filters by
+Completion Status, Assigned To, Priority and Due date categories with right-aligned
+checkboxes in a compact **Filter Tasks** popup. Checking a category expands its existing
+choices inline; unchecking clears that category's draft selections. **Reset** clears the
+draft, and only **Apply** updates the list. The search icon filters by
 name. Guests can view but not add or complete tasks, and restricted guests only see tasks
 they created. The list shows up to 1,000 tasks; the sidebar **Work items** page is
 unchanged and still offers the full list layout. **+ Add Stage** below the list creates a
