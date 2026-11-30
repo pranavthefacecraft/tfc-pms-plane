@@ -706,10 +706,11 @@ Tasks are grouped by the project's sections in section order, then **No section*
 collapse it. Columns are Name (with the comment count), Collaborators (assignees),
 Priority and Due date (Today in green, overdue in red). The circle completes or reopens
 a task using the project's first completed state and its default state. The priority
-dropdown uses 15px colored labels aligned to No Priority, with no full-width hover
+dropdown uses 14px colored labels with 4px vertical and 11px horizontal padding,
+aligned to No Priority, with no full-width hover
 fill or extra option-row padding. A tick appears on the right of the selected or
 hovered option, outside the color box; hovering does not change the saved priority.
-all priority options, including Urgent, remain available. Clicking a name
+All priority options, including Urgent, remain available. Clicking a name
 opens the task's peek view. **+ Add task** creates a task in the project's default
 section, and **+ Add task in <section>** creates one in that section. **Filter** has
 Status, Priority, Due date and Collaborators checkboxes, and the search icon filters by
