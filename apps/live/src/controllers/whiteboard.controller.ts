@@ -163,8 +163,8 @@ export class WhiteboardController {
         broadcast();
       })
       .catch((error: unknown) => {
-        failure(error);
-        ws.close(1008, "Unable to join whiteboard");
+        failure(error, true);
+        if (ws.readyState === WebSocket.OPEN) ws.close(1013, "Unable to join whiteboard; retry shortly");
       });
   }
 }

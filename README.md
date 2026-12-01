@@ -929,8 +929,12 @@ live-session refreshes.
   the presenter ends presentation; an abruptly lost session expires within
   30 seconds.
 - Viewers can read the canvas, documents, and comments but cannot change them.
-  A lost live connection pauses editing; use **Reconnect** to rejoin. Unsaved
-  in-memory changes are retained while the board stays open.
+  A lost live connection pauses editing and automatically retries up to five times
+  with increasing delays (1, 2, 4, 8, and 16 seconds). Editing resumes only after
+  the server confirms the session. A connection that does not initialize within
+  20 seconds is retried too. Access and invalid-update failures are not retried
+  automatically; after a terminal failure, use **Reconnect** to retry manually.
+  Unsaved in-memory changes are retained while the board stays open.
 
 Local development requires the API and the live server (`pnpm --filter live dev`,
 port 3100 by default), plus `CORS_ALLOWED_ORIGINS=http://localhost:3000` in

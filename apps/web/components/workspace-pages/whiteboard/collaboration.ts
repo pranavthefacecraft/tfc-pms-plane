@@ -20,6 +20,9 @@ export type TBoardSession = {
 
 type Pending = { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 
+const RETRY_DELAYS = [1000, 2000, 4000, 8000, 16000];
+const NON_RETRYABLE_CLOSE_CODES = new Set([1002, 1003, 1007, 1008, 1009]);
+
 export function useWhiteboardCollaboration(workspaceSlug: string, boardId: string) {
   const [state, setState] = useState<TBoardSession | null>(null);
   const [clientId, setClientId] = useState("");
@@ -29,9 +32,15 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
   const socket = useRef<WebSocket | null>(null);
   const pending = useRef<Pending | null>(null);
   const revision = useRef(-1);
+  const retries = useRef(0);
+
+  useEffect(() => {
+    retries.current = 0;
+  }, [workspaceSlug, boardId]);
 
   useEffect(() => {
     revision.current = -1;
+    setConnected(false);
     const url = new URL(`${LIVE_URL.replace(/\/$/, "")}/whiteboards/`, window.location.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("workspace", workspaceSlug);
@@ -39,6 +48,10 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
     const ws = new WebSocket(url);
     socket.current = ws;
     let active = true;
+    let closed = false;
+    let invalidMessage = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const connectionTimer = setTimeout(() => ws.close(), 20000);
     const failPending = (reason: string) => {
       if (pending.current) {
         clearTimeout(pending.current.timer);
@@ -46,8 +59,8 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
         pending.current = null;
       }
     };
-    ws.addEventListener("message", (event) => {
-      if (!active) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (!active || closed) return;
       try {
         const message = JSON.parse(event.data) as {
           type: string;
@@ -64,6 +77,8 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
         if (!message.state || !message.clientId || typeof message.state.revision !== "number") {
           throw new Error("Invalid whiteboard session response.");
         }
+        clearTimeout(connectionTimer);
+        retries.current = 0;
         setClientId(message.clientId);
         setConnected(true);
         setError("");
@@ -78,21 +93,42 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
         }
       } catch (cause) {
         console.error("Invalid whiteboard session message", cause);
+        invalidMessage = true;
         setError("Unable to read the whiteboard session. Reconnect to retry.");
         ws.close();
       }
-    });
-    ws.addEventListener("close", () => {
-      if (!active) return;
+    };
+    const handleClose = (event: CloseEvent) => {
+      if (!active || closed) return;
+      closed = true;
+      clearTimeout(connectionTimer);
       setConnected(false);
-      setError("Live connection lost. Editing is paused. Reconnect to continue.");
       failPending("Whiteboard connection lost.");
-    });
-    ws.addEventListener("error", () => {
+      console.warn("Whiteboard live connection closed", { code: event.code, reason: event.reason });
+      if (invalidMessage) return;
+      const delay = RETRY_DELAYS[retries.current];
+      if (!NON_RETRYABLE_CLOSE_CODES.has(event.code) && delay !== undefined) {
+        retries.current += 1;
+        setError("");
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => setAttempt((value) => value + 1), delay);
+      } else {
+        setError(event.reason || "Live connection lost. Editing is paused. Reconnect to continue.");
+      }
+    };
+    const handleError = () => {
       if (active) setError("Cannot connect to the whiteboard live server.");
-    });
+    };
+    ws.addEventListener("message", handleMessage);
+    ws.addEventListener("close", handleClose);
+    ws.addEventListener("error", handleError);
     return () => {
       active = false;
+      clearTimeout(connectionTimer);
+      clearTimeout(retryTimer);
+      ws.removeEventListener("message", handleMessage);
+      ws.removeEventListener("close", handleClose);
+      ws.removeEventListener("error", handleError);
       failPending("Whiteboard session ended.");
       ws.close();
       socket.current = null;
@@ -118,6 +154,7 @@ export function useWhiteboardCollaboration(workspaceSlug: string, boardId: strin
   );
 
   const reconnect = () => {
+    retries.current = 0;
     setConnected(false);
     setError("");
     setAttempt((value) => value + 1);
