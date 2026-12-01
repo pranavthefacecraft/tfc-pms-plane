@@ -12,7 +12,7 @@ from verify_web_artifact import verify_image_archive
 class VerifyWebArtifactTests(unittest.TestCase):
     revision = "a" * 40
 
-    def artifact(self, nested=False, defect=None):
+    def artifact(self, nested=False, defect=None, repository="tfcpms/plane-frontend"):
         files = {}
 
         def blob(data):
@@ -39,7 +39,7 @@ class VerifyWebArtifactTests(unittest.TestCase):
         files["manifest.json"] = json.dumps(
             [
                 {
-                    "RepoTags": [f"tfcpms/plane-frontend:{'b' * 40 if defect == 'wrong-tag' else self.revision}"],
+                    "RepoTags": [f"{repository}:{'b' * 40 if defect == 'wrong-tag' else self.revision}"],
                     "Config": "blobs/sha256/" + config["digest"].split(":")[1],
                 }
             ]
@@ -80,6 +80,17 @@ class VerifyWebArtifactTests(unittest.TestCase):
                 path, _, _ = self.artifact(True, defect)
                 with self.assertRaisesRegex(ValueError, "exactly one Linux amd64"):
                     verify_image_archive(path, self.revision)
+
+    def test_verifies_live_images_without_accepting_a_web_image_in_their_place(self):
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                path, config, root = self.artifact(nested, repository="tfcpms/plane-live")
+                self.assertEqual(verify_image_archive(path, self.revision, "live"), (config, root))
+                with self.assertRaisesRegex(ValueError, "expected release"):
+                    verify_image_archive(path, self.revision)
+                path, _, _ = self.artifact(nested)
+                with self.assertRaisesRegex(ValueError, "expected release"):
+                    verify_image_archive(path, self.revision, "live")
 
 
 if __name__ == "__main__":

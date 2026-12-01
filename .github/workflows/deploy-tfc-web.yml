@@ -7,6 +7,11 @@ on:
         description: "Type deploy-web to deploy the selected preview commit"
         required: true
         type: string
+      include_live:
+        description: "Also deploy the live service from the same commit"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -44,6 +49,11 @@ jobs:
         run: pnpm turbo run check:format check:lint check:types --filter=web
       - name: Run web unit tests
         run: pnpm --filter web exec vitest run --maxWorkers=2
+      - name: Check and test live
+        if: inputs.include_live
+        run: |
+          pnpm turbo run check:lint check:types --filter=live
+          pnpm --filter live test
       - name: Build exact release image
         run: |
           docker build --file apps/web/Dockerfile.web \
@@ -58,11 +68,27 @@ jobs:
             web-image.tar.gz.sha256
           retention-days: 3
           if-no-files-found: error
+      - name: Build exact live release image
+        if: inputs.include_live
+        run: |
+          docker build --file apps/live/Dockerfile.live \
+            --tag "tfcpms/plane-live:$GITHUB_SHA" .
+          docker save "tfcpms/plane-live:$GITHUB_SHA" | gzip > live-image.tar.gz
+          sha256sum live-image.tar.gz > live-image.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: inputs.include_live
+        with:
+          name: live-image-${{ github.sha }}
+          path: |
+            live-image.tar.gz
+            live-image.tar.gz.sha256
+          retention-days: 3
+          if-no-files-found: error
 
   deploy:
     needs: validate-build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: production
     steps:
       - uses: actions/checkout@v6
@@ -71,13 +97,25 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: web-image-${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        if: inputs.include_live
+        with:
+          name: live-image-${{ github.sha }}
       - name: Verify release artifact
         run: |
           sha256sum --check web-image.tar.gz.sha256
           python3 -m unittest discover -s deployments/tfc -p test_verify_web_artifact.py -v
           python3 deployments/tfc/verify_web_artifact.py web-image.tar.gz "$GITHUB_SHA"
-      - name: Deploy web with pinned SSH host identity
+      - name: Verify live release artifact
+        if: inputs.include_live
+        run: |
+          sha256sum --check live-image.tar.gz.sha256
+          python3 deployments/tfc/verify_web_artifact.py live-image.tar.gz "$GITHUB_SHA" --service live
+      - name: Test service deployment and rollback
+        run: python3 -m unittest discover -s deployments/tfc -p test_deploy_service.py -v
+      - name: Deploy services with pinned SSH host identity
         env:
+          DEPLOY_LIVE: ${{ inputs.include_live }}
           DEPLOY_HOST: ${{ secrets.TFCPMS_SSH_HOST }}
           DEPLOY_USER: ${{ secrets.TFCPMS_SSH_USER }}
           DEPLOY_KEY: ${{ secrets.TFCPMS_SSH_PRIVATE_KEY }}
@@ -108,6 +146,13 @@ jobs:
           target="$DEPLOY_USER@$DEPLOY_HOST"
           image_id="$RELEASE_IMAGE_ID"
           [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$DEPLOY_LIVE" == true ]]; then
+            [[ "$RELEASE_LIVE_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+            gzip --decompress --stdout live-image.tar.gz |
+              ssh "${ssh_options[@]}" "$target" docker load
+            ssh "${ssh_options[@]}" "$target" \
+              "bash -s -- $GITHUB_SHA $RELEASE_LIVE_IMAGE_ID $RELEASE_LIVE_MANIFEST_ID live" < deployments/tfc/deploy-web.sh
+          fi
           gzip --decompress --stdout web-image.tar.gz |
             ssh "${ssh_options[@]}" "$target" docker load
           ssh "${ssh_options[@]}" "$target" \

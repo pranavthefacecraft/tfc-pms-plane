@@ -6,12 +6,15 @@ import re
 import tarfile
 
 
-def verify_image_archive(path, revision):
+def verify_image_archive(path, revision, service="web"):
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("Invalid release revision")
+    repositories = {"web": "tfcpms/plane-frontend", "live": "tfcpms/plane-live"}
+    if service not in repositories:
+        raise ValueError("Unsupported release service")
     with tarfile.open(path, "r:gz") as archive:
         manifest = json.load(archive.extractfile("manifest.json"))
-        expected_tag = f"tfcpms/plane-frontend:{revision}"
+        expected_tag = f"{repositories[service]}:{revision}"
         if len(manifest) != 1 or expected_tag not in manifest[0]["RepoTags"]:
             raise ValueError("Artifact does not contain the expected release")
         config_bytes = archive.extractfile(manifest[0]["Config"]).read()
@@ -54,9 +57,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("archive")
     parser.add_argument("revision")
+    parser.add_argument("--service", choices=("web", "live"), default="web")
     args = parser.parse_args()
-    image_id, manifest_id = verify_image_archive(args.archive, args.revision)
+    image_id, manifest_id = verify_image_archive(args.archive, args.revision, args.service)
+    prefix = "RELEASE" if args.service == "web" else "RELEASE_LIVE"
     with open(os.environ["GITHUB_ENV"], "a") as environment:
-        environment.write(f"RELEASE_IMAGE_ID={image_id}\n")
-        environment.write(f"RELEASE_MANIFEST_ID={manifest_id}\n")
-    print(f"Verified release {args.revision}: {image_id}, {manifest_id}")
+        environment.write(f"{prefix}_IMAGE_ID={image_id}\n")
+        environment.write(f"{prefix}_MANIFEST_ID={manifest_id}\n")
+    print(f"Verified {args.service} release {args.revision}: {image_id}, {manifest_id}")

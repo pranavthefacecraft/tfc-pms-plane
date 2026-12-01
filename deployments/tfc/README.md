@@ -25,6 +25,16 @@ too small to build the frontend) and streamed to the server over SSH.
 
 ## Deploy an update
 
+The **Deploy TFC web manually** GitHub Actions workflow deploys a selected
+`preview` commit after production-environment approval. Enable **include_live**
+when both the web app and live service need updating. It tests and builds both
+services from the same commit, verifies each image artifact, then deploys live
+before web. Each service has a health check, exact-image verification, and its own
+rollback image; a failed web deployment does not undo an already healthy live
+deployment. Leave **include_live** disabled for the existing web-only rollout.
+
+The workstation deployment helper remains available for manual maintenance:
+
 ```powershell
 $deploy = ".\deployments\tfc\deploy.ps1"
 powershell -ExecutionPolicy Bypass -File $deploy                    # everything
