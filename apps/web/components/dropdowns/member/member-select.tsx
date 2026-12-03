@@ -42,6 +42,7 @@ type MemberSelectWebCommonProps = {
   placeholder?: string;
   searchPlaceholder?: string;
   emptyTriggerIcon?: MemberSelectProps["emptyTriggerIcon"];
+  triggerIcon?: MemberSelectProps["triggerIcon"];
   onClose?: () => void;
   className?: string;
   tooltip?: SelectTooltip;
@@ -179,6 +180,7 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
         placeholder={placeholder}
         searchPlaceholder={props.searchPlaceholder}
         emptyTriggerIcon={props.emptyTriggerIcon}
+        triggerIcon={props.triggerIcon}
         onClose={onClose}
         className={className}
         tooltip={resolvedTooltip}
@@ -204,6 +206,7 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
       placeholder={placeholder}
       searchPlaceholder={props.searchPlaceholder}
       emptyTriggerIcon={props.emptyTriggerIcon}
+      triggerIcon={props.triggerIcon}
       onClose={onClose}
       className={className}
       tooltip={resolvedTooltip}

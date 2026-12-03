@@ -6,6 +6,7 @@ import { Popover, PopoverContent } from "@makeplane/propel/components/popover";
 import { checkEmailValidity } from "@plane/utils";
 import { useSelectContext } from "@plane/blocks/select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
+import type { MemberSelectWebProps } from "@/components/dropdowns/member/member-select";
 import { useUserPermissions } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
 import type { TNewTaskDraft } from "./new-task.helpers";
@@ -47,6 +48,8 @@ type PickerProps = {
   compact?: boolean;
   tooltipHeading?: string;
   testId?: string;
+  triggerIcon?: MemberSelectWebProps["triggerIcon"];
+  triggerClassName?: string;
 } & (
   | { queue: { emails: string[]; onChange: (emails: string[]) => void }; sendInvite?: never }
   | { queue?: never; sendInvite: (email: string) => Promise<void> }
@@ -147,10 +150,11 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
           value={props.value}
           onChange={props.onChange}
           multiple
-          variant="select-ghost-md"
+          variant={props.triggerIcon ? "icon-sm" : "select-ghost-md"}
           placeholder={props.placeholder ?? "Choose teammate"}
           testId={props.testId}
-          className={props.compact ? "w-fit" : undefined}
+          className={props.triggerClassName ?? (props.compact ? "w-fit" : undefined)}
+          triggerIcon={props.triggerIcon}
           showLabel={props.compact ? props.value.length <= 1 : undefined}
           tooltip={props.tooltipHeading ? { heading: props.tooltipHeading } : undefined}
           disabled={disabled || busy}

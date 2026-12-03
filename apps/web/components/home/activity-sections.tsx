@@ -1,17 +1,19 @@
-import { format, parseISO } from "date-fns";
+import { format, isSameMonth, isSameYear, parseISO } from "date-fns";
 import {
   CalendarDays,
+  BriefcaseBusiness,
   Check,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
-  Plus,
   UserRound,
   Pencil,
   Share2,
   Trash2,
 } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
+import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
+import type { TaskSortOrder } from "@/components/common/task-sort";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
 import { dateKey, taskOnDate } from "./activity-overview.helpers";
 import { ActivityFilter } from "./activity-filter";
@@ -43,7 +45,16 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-function CalendarTask({ task, onOpen }: { task: TOverviewTask; onOpen: (task: TOverviewTask) => void }) {
+function CalendarTask({
+  task,
+  onOpen,
+  workspaceName,
+}: {
+  task: TOverviewTask;
+  onOpen: (task: TOverviewTask) => void;
+  workspaceName: string;
+}) {
+  const source = task.personal ?? task.project;
   return (
     <button
       type="button"
@@ -52,11 +63,13 @@ function CalendarTask({ task, onOpen }: { task: TOverviewTask; onOpen: (task: TO
       title={task.name}
     >
       <span className="dark:text-emerald-200 text-11 text-[#00845C]">
-        {task.target_date ? `Due ${format(parseISO(task.target_date), "d MMM")}` : "All day"}
+        {source.target_date ? `Due ${format(parseISO(source.target_date), "d MMM")}` : "No due date"}
       </span>
       <span className={`flex items-start gap-1 ${task.completed ? "line-through" : ""}`}>
         {task.completed && <Check className="mt-0.5 size-3 shrink-0" aria-label="Completed" />}
-        <span className="line-clamp-2 break-words">{task.name}</span>
+        <span className="line-clamp-2 break-words">
+          {task.personal ? "Personal" : workspaceName} · {task.name}
+        </span>
       </span>
     </button>
   );
@@ -67,14 +80,14 @@ export type TActivityAssignee = { id: string; name: string };
 function ActivityAssignees({
   people,
   task,
-  onOpenTask,
+  renderAssigneePicker,
 }: {
   people: TActivityAssignee[];
   task: TOverviewTask;
-  onOpenTask: (task: TOverviewTask) => void;
+  renderAssigneePicker: (task: TOverviewTask) => ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-center">
+    <div className="flex items-center">
       <div className="flex -space-x-1">
         {people.slice(0, 2).map((person) => (
           <span
@@ -105,17 +118,7 @@ function ActivityAssignees({
           </span>
         )}
       </div>
-      {task.project && (
-        <button
-          type="button"
-          aria-label={`Edit assignees for ${task.name}`}
-          title="Edit assignees in task details"
-          onClick={() => onOpenTask(task)}
-          className="ml-1 flex size-6 items-center justify-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] text-[#135DDD] hover:bg-[#DBE9FF]"
-        >
-          <Plus className="size-3" aria-hidden="true" />
-        </button>
-      )}
+      {task.project && renderAssigneePicker(task)}
     </div>
   );
 }
@@ -127,40 +130,56 @@ function ActivityTaskRow({
   onShareTask,
   onDeleteTask,
   canDeleteTask,
+  today,
+  workspaceName,
+  renderAssigneePicker,
 }: {
   task: TOverviewTask;
   people: TActivityAssignee[];
   onOpenTask: (task: TOverviewTask) => void;
+  today: string;
+  workspaceName: string;
+  renderAssigneePicker: (task: TOverviewTask) => ReactNode;
 } & TaskActions) {
+  const source = task.personal ?? task.project;
   return (
     <tr className="border-t border-[#E8EDF5] hover:bg-layer-1-hover dark:border-subtle">
-      <td className="py-1.5 pr-3">
+      <td className="py-3 pr-3">
         <button type="button" className="block w-full text-left" onClick={() => onOpenTask(task)}>
           <span className={`flex items-center gap-1.5 text-13 font-medium ${task.completed ? "line-through" : ""}`}>
             {task.completed && <Check className="size-3 shrink-0" aria-label="Completed" />}
             <span className="line-clamp-2 break-words">{task.name}</span>
           </span>
           <span className="mt-0.5 block text-11 text-secondary">
-            {task.project ? task.project.project_name : "Personal task"}
+            {task.project ? `Task · ${task.project.project_name}` : "Personal task"}
           </span>
         </button>
       </td>
-      <td className="px-2 py-1.5">
-        <ActivityAssignees people={people} task={task} onOpenTask={onOpenTask} />
+      <td className="px-2 py-3 text-12">
+        <span className={`block truncate ${task.personal ? "text-[#B65B27]" : "text-[#9147FF]"}`}>
+          <span aria-hidden="true">● </span>
+          {task.personal ? "Personal" : workspaceName}
+        </span>
       </td>
-      <td className="px-2 py-1.5 text-center">
+      <td className="px-2 py-3">
+        <ActivityAssignees people={people} task={task} renderAssigneePicker={renderAssigneePicker} />
+      </td>
+      <td className="px-2 py-3">
         <span className="dark:bg-emerald-950 dark:text-emerald-200 inline-block min-w-14 rounded-full bg-[#ECFDF5] px-3 py-0.5 text-11 text-[#00664F]">
           PMS
         </span>
       </td>
-      <td className="px-2 py-1.5 text-center text-12 text-secondary">
-        {task.target_date ? (
+      <td className="px-2 py-3 text-12 text-secondary">
+        {source.target_date ? (
           <span>
-            Due <time dateTime={task.target_date}>{format(parseISO(task.target_date), "d MMM")}</time>
+            Due{" "}
+            <time dateTime={source.target_date}>
+              {source.target_date === today ? "today" : format(parseISO(source.target_date), "d MMM")}
+            </time>
           </span>
-        ) : task.start_date ? (
+        ) : source.start_date ? (
           <span>
-            Starts <time dateTime={task.start_date}>{format(parseISO(task.start_date), "d MMM")}</time>
+            Starts <time dateTime={source.start_date}>{format(parseISO(source.start_date), "d MMM")}</time>
           </span>
         ) : (
           <span>No due date</span>
@@ -207,16 +226,48 @@ export function TodayActivity({
   onShareTask,
   onDeleteTask,
   canDeleteTask,
-}: TaskSectionProps & TaskActions & { assignees: Record<string, TActivityAssignee[]> }) {
+  firstVisitActions,
+  today,
+  workspaceName,
+  renderAssigneePicker,
+}: TaskSectionProps &
+  TaskActions & {
+    assignees: Record<string, TActivityAssignee[]>;
+    firstVisitActions?: ReactNode;
+    today: string;
+    workspaceName: string;
+    renderAssigneePicker: (task: TOverviewTask) => ReactNode;
+  }) {
   const [filter, setFilter] = useState(defaultActivityFilter);
-  const visibleTasks = tasks.filter((task) => matchesActivityFilter(task, filter));
+  const [sort, setSort] = useState<TaskSortOrder>("default");
+  const visibleTasks = sortTasks(
+    tasks.filter((task) => matchesActivityFilter(task, filter)),
+    sort,
+    today,
+    (task) => ({
+      name: task.name,
+      due: (task.personal ?? task.project).target_date,
+      completed: task.completed,
+    })
+  );
   return (
     <section aria-labelledby="todays-activity-title">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="todays-activity-title" className="text-16 font-semibold">
           Today&apos;s Activity
         </h2>
-        <ActivityFilter tasks={tasks} value={filter} onApply={setFilter} />
+        {!firstVisitActions && (
+          <div className="flex items-center gap-2">
+            <ActivityFilter tasks={tasks} value={filter} onApply={setFilter} />
+            {tasks.length > 0 && (
+              <TaskSortMenu
+                value={sort}
+                onChange={setSort}
+                orders={["default", "due-asc", "due-desc", "expired", "name"]}
+              />
+            )}
+          </div>
+        )}
       </div>
       <div className={`${panelClass} min-h-40`}>
         {error ? (
@@ -225,27 +276,39 @@ export function TodayActivity({
           <p role="status" className="p-6 text-13 text-secondary">
             Loading today&apos;s activity...
           </p>
+        ) : firstVisitActions ? (
+          <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 p-6 text-center">
+            <span className="flex size-9 items-center justify-center rounded-full bg-[#EAF2FF] text-[#135DDD]">
+              <BriefcaseBusiness className="size-4" aria-hidden="true" />
+            </span>
+            <h3 className="text-16 font-semibold">Let&apos;s Get Started</h3>
+            <p className="text-13 text-secondary">Create your first task or project.</p>
+            <div className="flex flex-wrap justify-center gap-2">{firstVisitActions}</div>
+          </div>
         ) : visibleTasks.length ? (
           <div className="overflow-x-auto px-3 py-2">
             <table
               aria-label="Today's activity tasks"
-              className="w-full min-w-[660px] table-fixed border-collapse text-left"
+              className="w-full min-w-[800px] table-fixed border-collapse text-left"
             >
               <thead>
                 <tr className="font-normal text-11 text-secondary">
-                  <th scope="col" className="font-normal w-[49%] py-2">
+                  <th scope="col" className="font-normal w-[32%] py-2">
                     ACTIVITY
                   </th>
-                  <th scope="col" className="font-normal w-[17%] px-2 py-2 text-center">
-                    ASSIGNED TO
+                  <th scope="col" className="font-normal w-[16%] px-2 py-2">
+                    ORGANIZATION
                   </th>
-                  <th scope="col" className="font-normal w-[14%] px-2 py-2 text-center">
+                  <th scope="col" className="font-normal w-[15%] px-2 py-2">
+                    PEOPLE
+                  </th>
+                  <th scope="col" className="font-normal w-[12%] px-2 py-2">
                     SOURCE
                   </th>
-                  <th scope="col" className="font-normal w-[13%] px-2 py-2 text-center">
-                    TIME
+                  <th scope="col" className="font-normal w-[17%] px-2 py-2">
+                    DUE / TIME
                   </th>
-                  <th scope="col" className="font-normal w-[7%] py-2 text-center">
+                  <th scope="col" className="font-normal w-[8%] py-2 text-center">
                     ACTIONS
                   </th>
                 </tr>
@@ -256,6 +319,9 @@ export function TodayActivity({
                     key={task.key}
                     task={task}
                     people={assignees[task.key] ?? []}
+                    today={today}
+                    workspaceName={workspaceName}
+                    renderAssigneePicker={renderAssigneePicker}
                     onOpenTask={onOpenTask}
                     onShareTask={onShareTask}
                     onDeleteTask={onDeleteTask}
@@ -296,10 +362,12 @@ function CalendarDay({
   today,
   tasks,
   onOpenTask,
+  workspaceName,
 }: {
   day: Date;
   view: TCalendarView;
   today: string;
+  workspaceName: string;
 } & Pick<TaskSectionProps, "tasks" | "onOpenTask">) {
   const [expanded, setExpanded] = useState(false);
   const key = dateKey(day);
@@ -315,7 +383,7 @@ function CalendarDay({
       </p>
       <div className="flex flex-col gap-2">
         {visible.map((task) => (
-          <CalendarTask key={task.key} task={task} onOpen={onOpenTask} />
+          <CalendarTask key={task.key} task={task} onOpen={onOpenTask} workspaceName={workspaceName} />
         ))}
         {!tasks.length && <span className="text-11 text-secondary">No tasks</span>}
         {tasks.length > limit && (
@@ -339,26 +407,36 @@ function CalendarGrid({
   view,
   today,
   tasks,
+  todayTasks,
   onOpenTask,
+  workspaceName,
 }: {
   days: Date[];
   view: TCalendarView;
   today: string;
+  workspaceName: string;
+  todayTasks: TOverviewTask[];
 } & Pick<TaskSectionProps, "tasks" | "onOpenTask">) {
-  const hasSchedule = days.some((day) => tasks.some((task) => taskOnDate(task, dateKey(day))));
+  const daysWithTasks = days.map((day) => {
+    const key = dateKey(day);
+    const scheduled = tasks.filter((task) => taskOnDate(task, key));
+    const dayTasks = key === today ? [...scheduled, ...todayTasks] : scheduled;
+    return { day, key, tasks: Array.from(new Map(dayTasks.map((task) => [task.key, task])).values()) };
+  });
+  const hasSchedule = daysWithTasks.some((day) => day.tasks.length > 0);
   return (
     <div className="relative overflow-x-auto rounded-lg border border-[#E8EDF5] dark:border-subtle">
       <div className={`grid ${view === "day" ? "grid-cols-1" : "min-w-[700px] grid-cols-7"}`}>
-        {days.map((day) => {
-          const key = dateKey(day);
+        {daysWithTasks.map(({ day, key, tasks: dayTasks }) => {
           return (
             <CalendarDay
               key={`${view}-${key}`}
               day={day}
               view={view}
               today={today}
-              tasks={tasks.filter((task) => taskOnDate(task, key))}
+              tasks={dayTasks}
               onOpenTask={onOpenTask}
+              workspaceName={workspaceName}
             />
           );
         })}
@@ -380,6 +458,7 @@ export function ActivityCalendar({
   view,
   today,
   tasks,
+  todayTasks,
   loading,
   error,
   onRetry,
@@ -388,6 +467,8 @@ export function ActivityCalendar({
   onToday,
   onViewChange,
   createAction,
+  disabled = false,
+  workspaceName,
 }: {
   days: Date[];
   anchor: Date;
@@ -397,74 +478,98 @@ export function ActivityCalendar({
   onToday: () => void;
   onViewChange: (view: TCalendarView) => void;
   createAction?: ReactNode;
+  disabled?: boolean;
+  workspaceName: string;
+  todayTasks: TOverviewTask[];
 } & TaskSectionProps) {
   return (
     <section aria-labelledby="activity-calendar-title" className={`${panelClass} p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="activity-calendar-title" className="text-16 font-semibold">
-          User&apos;s Calendar
-        </h2>
-        {createAction}
-      </div>
-      <div className="my-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="Previous period"
-            className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
-            onClick={() => onNavigate(-1)}
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <span
-            aria-live="polite"
-            className="min-w-32 rounded border border-subtle px-3 py-1.5 text-center text-12 text-secondary"
-          >
-            {format(anchor, view === "day" ? "d MMMM yyyy" : "MMMM yyyy")}
-          </span>
-          <button
-            type="button"
-            aria-label="Next period"
-            className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
-            onClick={() => onNavigate(1)}
-          >
-            <ChevronRight className="size-4" />
-          </button>
-          <button
-            type="button"
-            className="rounded border border-subtle px-3 py-1.5 text-12 hover:bg-layer-1-hover"
-            onClick={onToday}
-          >
-            Today
-          </button>
-        </div>
-        <div role="group" aria-label="Calendar view" className="flex rounded-lg bg-layer-1 p-1">
-          {(["day", "week", "month"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={view === option}
-              onClick={() => onViewChange(option)}
-              className={`rounded-md px-4 py-1 text-12 ${view === option ? "shadow-sm bg-surface-1 font-medium text-primary" : "text-secondary hover:text-primary"}`}
-            >
-              {option[0].toUpperCase() + option.slice(1)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {error ? (
-        <LoadError onRetry={onRetry} />
-      ) : loading ? (
-        <p role="status" className="p-6 text-13 text-secondary">
-          Loading schedule...
+      {disabled && (
+        <p id="calendar-disabled-reason" className="sr-only">
+          Calendar is unavailable when there are no tasks today or in the displayed period.
         </p>
-      ) : (
-        <CalendarGrid days={days} view={view} today={today} tasks={tasks} onOpenTask={onOpenTask} />
       )}
-      <div className="mt-2 flex items-center gap-1.5 text-11 text-secondary">
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-[#00845C]" />
-        PMS tasks
-      </div>
+      <fieldset
+        disabled={disabled}
+        aria-describedby={disabled ? "calendar-disabled-reason" : undefined}
+        className={disabled ? "w-full min-w-0 opacity-30" : "w-full min-w-0"}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="activity-calendar-title" className="text-16 font-semibold">
+            User&apos;s Calendar
+          </h2>
+          {createAction}
+        </div>
+        <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous period"
+              className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
+              onClick={() => onNavigate(-1)}
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <span
+              aria-live="polite"
+              className="min-w-32 rounded border border-subtle px-3 py-1.5 text-center text-12 text-secondary"
+            >
+              {view === "week"
+                ? `${format(days[0], isSameYear(days[0], days[days.length - 1]) ? "MMM d" : "MMM d, yyyy")}–${format(days[days.length - 1], isSameMonth(days[0], days[days.length - 1]) ? "d, yyyy" : "MMM d, yyyy")}`
+                : format(anchor, view === "day" ? "d MMMM yyyy" : "MMMM yyyy")}
+            </span>
+            <button
+              type="button"
+              aria-label="Next period"
+              className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
+              onClick={() => onNavigate(1)}
+            >
+              <ChevronRight className="size-4" />
+            </button>
+            <button
+              type="button"
+              className="rounded border border-subtle px-3 py-1.5 text-12 hover:bg-layer-1-hover"
+              onClick={onToday}
+            >
+              Today
+            </button>
+          </div>
+          <div role="group" aria-label="Calendar view" className="flex rounded-lg bg-layer-1 p-1">
+            {(["day", "week", "month"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                onClick={() => onViewChange(option)}
+                className={`rounded-md px-4 py-1 text-12 ${view === option ? "shadow-sm bg-surface-1 font-medium text-primary" : "text-secondary hover:text-primary"}`}
+              >
+                {option[0].toUpperCase() + option.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {error ? (
+          <LoadError onRetry={onRetry} />
+        ) : loading ? (
+          <p role="status" className="p-6 text-13 text-secondary">
+            Loading schedule...
+          </p>
+        ) : (
+          <CalendarGrid
+            days={days}
+            view={view}
+            today={today}
+            tasks={tasks}
+            todayTasks={todayTasks}
+            onOpenTask={onOpenTask}
+            workspaceName={workspaceName}
+          />
+        )}
+        <div className="mt-2 flex items-center gap-1.5 text-11 text-secondary">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#00845C]" />
+          PMS tasks
+        </div>
+      </fieldset>
     </section>
   );
 }

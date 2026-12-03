@@ -147,6 +147,49 @@ class TestMyTasks:
         assert response.json() == {"results": []}
 
     @pytest.mark.django_db
+    def test_activity_includes_created_or_assigned_tasks_without_expanding_schedule(
+        self, session_client, workspace, create_user, project_states
+    ):
+        project, states = project_states
+        due = _task(project, states["started"], create_user, "Assigned today", TODAY)
+        overdue = _task(project, states["started"], create_user, "Created overdue", TODAY - timedelta(days=2), False)
+        undated = _task(project, states["started"], create_user, "Created undated", assign=False)
+        both = _task(project, states["started"], create_user, "Created and assigned", TODAY)
+        completed = _task(project, states["completed"], create_user, "Completed today", assign=False)
+        cancelled = _task(project, states["cancelled"], create_user, "Cancelled", TODAY, False)
+        old_undated = _task(project, states["started"], create_user, "Old undated", assign=False)
+        _task(project, states["started"], create_user, "Not mine", TODAY, False)
+        removed_assignment = _task(project, states["started"], create_user, "Removed assignee", TODAY)
+        IssueAssignee.objects.filter(issue=removed_assignment, assignee=create_user).update(deleted_at=timezone.now())
+        created_tasks = [overdue.id, undated.id, both.id, completed.id, cancelled.id, old_undated.id]
+        Issue.objects.filter(id__in=created_tasks).update(created_by=create_user)
+        Issue.objects.filter(id=undated.id).update(created_at=f"{TODAY.isoformat()}T00:15:00Z")
+        Issue.objects.filter(id=old_undated.id).update(
+            created_at=f"{(TODAY - timedelta(days=3)).isoformat()}T12:00:00Z"
+        )
+        Issue.objects.filter(id=completed.id).update(completed_at=f"{TODAY.isoformat()}T12:00:00Z")
+
+        response = session_client.get(_url(workspace.slug, view="activity", today=TODAY))
+        assert response.status_code == status.HTTP_200_OK
+        results = response.json()["results"]
+        assert {item["id"] for item in results} == {str(task.id) for task in (due, overdue, undated, both, completed)}
+        assert len(results) == 5
+        created = next(item for item in results if item["id"] == str(undated.id))
+        assert created["created_at"]
+        assert created["assignee_ids"] == []
+        schedule = session_client.get(_url(workspace.slug, view="schedule", start=TODAY, end=TODAY)).json()["results"]
+        assert {item["id"] for item in schedule} == {str(due.id), str(both.id)}
+
+        ProjectMember.objects.filter(project=project, member=create_user).update(is_active=False)
+        assert session_client.get(_url(workspace.slug, view="activity", today=TODAY)).json() == {"results": []}
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("params", [{}, {"today": "0001-01-01"}, {"today": "9999-12-31"}])
+    def test_activity_rejects_missing_or_boundary_date(self, session_client, workspace, params):
+        response = session_client.get(_url(workspace.slug, view="activity", **params))
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    @pytest.mark.django_db
     @pytest.mark.parametrize(
         "params",
         [

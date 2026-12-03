@@ -84,8 +84,12 @@ export function taskOnDate(task: TOverviewTask, day: string) {
 }
 
 export function taskActiveToday(task: TOverviewTask, today: string, timeZone?: string) {
+  const source = task.personal ?? task.project;
+  const createdToday =
+    !source.start_date && !source.target_date && zonedDateKey(new Date(source.created_at), timeZone) === today;
   return (
-    (!task.completed && taskOnDate(task, today)) ||
+    (!task.completed &&
+      (taskOnDate(task, today) || (!!source.target_date && source.target_date < today) || createdToday)) ||
     (task.completed && task.completed_at !== null && zonedDateKey(new Date(task.completed_at), timeZone) === today)
   );
 }

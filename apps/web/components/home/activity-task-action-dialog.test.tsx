@@ -80,6 +80,7 @@ const [project] = overviewTasks(
       completed_at: null,
       assignee_ids: ["me"],
       created_by: "me",
+      created_at: "2026-10-29T12:00:00Z",
     },
   ]
 );

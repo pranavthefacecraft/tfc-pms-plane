@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { act } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { act, cloneElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -67,9 +67,12 @@ vi.mock("@makeplane/propel/components/menu", () => ({
     </div>
   ),
   MenuTrigger: ({ render }: { render: ReactNode }) => <>{render}</>,
+  MenuSubmenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  MenuSubmenuTrigger: ({ label }: { label: string }) => <button>{label}</button>,
+  MenuSubmenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   MenuContent: ({ children }: { children: ReactNode }) => <>{children}</>,
   MenuItem: ({ label, onClick, render }: { label: string; onClick: () => void; render?: ReactNode }) => {
-    if (label === "Settings") actions.settings = onClick;
+    if (label === "PMS Settings") actions.settings = onClick;
     return (
       <div>
         {render}
@@ -87,17 +90,22 @@ vi.mock("@base-ui/react/menu", () => ({
       children,
       onClick,
       disabled,
+      render,
       "aria-current": current,
     }: {
       children: ReactNode;
       onClick: () => void;
       disabled: boolean;
+      render?: ReactElement<{ children?: ReactNode }>;
       "aria-current"?: "page";
-    }) => (
-      <button role="menuitem" onClick={onClick} disabled={disabled} aria-current={current}>
-        {children}
-      </button>
-    ),
+    }) =>
+      render ? (
+        cloneElement(render, {}, children)
+      ) : (
+        <button role="menuitem" onClick={onClick} disabled={disabled} aria-current={current}>
+          {children}
+        </button>
+      ),
   },
 }));
 
@@ -169,19 +177,25 @@ it.each([
   expect(host.querySelector("img")).toBeNull();
 });
 
-it("lists actual workspaces with the current workspace first, creation and invitations", () => {
+it("shows the profile design and keeps workspace actions in More", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     <MemoryRouter>
       <UserMenuRoot showInitial />
     </MemoryRouter>
   );
-  const items = host.querySelectorAll('[role="menuitem"]');
-  expect(items).toHaveLength(3);
+  const items = host.querySelectorAll('[aria-label="Workspaces"] [role="menuitem"]');
+  expect(items).toHaveLength(2);
   expect(items[0]?.textContent).toBe("TTeam");
   expect(items[0]?.getAttribute("aria-current")).toBe("page");
   expect(items[1]?.textContent).toBe("PSPersonal Studio");
   expect(host.querySelector('a[href="/team/profile/user/"]')).not.toBeNull();
+  expect(host.textContent).toContain("View Profile");
+  expect(host.textContent).toContain("Add Organization");
+  expect(host.textContent).toContain("Account");
+  expect(host.textContent).toContain("PMS Settings");
+  expect(host.textContent).toContain("More");
+  expect(host.querySelector('a[href="/settings/profile/general/"]')).not.toBeNull();
   expect(host.querySelector('a[href="/create-workspace/"]')).not.toBeNull();
   expect(host.querySelector('a[href="/invitations/"]')).not.toBeNull();
   expect(host.querySelector('a[href="/team/all-accounts-activity/"]')).not.toBeNull();
@@ -241,7 +255,9 @@ it("persists workspace selection before navigating and prevents concurrent switc
     await act(() =>
       [...host.querySelectorAll("button")].find((button) => button.textContent === "Open profile menu")!.click()
     );
-    await act(() => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]!.click());
+    await act(() =>
+      host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
+    );
     expect(actions.updateProfile).toHaveBeenCalledWith({ last_workspace_id: "studio-id" });
     expect(actions.push).not.toHaveBeenCalled();
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Switching workspace...");
@@ -278,11 +294,15 @@ it.each(["reject", "undefined"])(
       await act(() =>
         [...host.querySelectorAll("button")].find((button) => button.textContent === "Open profile menu")!.click()
       );
-      await act(() => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]!.click());
+      await act(() =>
+        host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
+      );
       expect(actions.push).not.toHaveBeenCalled();
       expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not switch workspace");
       expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("true");
-      await act(() => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]!.click());
+      await act(() =>
+        host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
+      );
       expect(actions.push).toHaveBeenCalledWith("/studio");
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("false");
@@ -303,7 +323,7 @@ it("does not rewrite workspace preference when choosing the current workspace", 
         </MemoryRouter>
       )
     );
-    await act(() => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')!.click());
     expect(actions.updateProfile).not.toHaveBeenCalled();
     expect(actions.push).not.toHaveBeenCalled();
   } finally {

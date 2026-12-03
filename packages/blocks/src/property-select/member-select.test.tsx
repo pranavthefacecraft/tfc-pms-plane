@@ -157,6 +157,29 @@ describe("MemberSelect suspended members", () => {
     await waitFor(() => expect(popup().queryByRole("listbox")).toBeNull());
   });
 
+  it("opens a multi-select with an icon-only trigger even when members are selected", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <MemberSelect
+        getValues={getValues}
+        multiple
+        value={[ADA]}
+        onChange={onChange}
+        variant="icon-sm"
+        placeholder="Edit assignees"
+        triggerIcon={<span aria-hidden="true">+</span>}
+      />
+    );
+    const trigger = screen.getByRole("button", { name: /Edit assignees/ });
+    expect(trigger.textContent).toBe("+");
+    await user.click(trigger);
+    const row = await popup().findByRole("option", { name: /Cy/ });
+    expect(popup().getByRole("combobox", { name: "Search members..." })).toBeDefined();
+    await user.click(row);
+    expect(onChange).toHaveBeenCalledWith(["ada", "cy"]);
+  });
+
   it("still shows an assigned suspended member and lets them be removed", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

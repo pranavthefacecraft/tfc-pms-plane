@@ -140,12 +140,13 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
         if request.GET.get("view") == "files":
             return Response({"results": self._files(slug, base_queryset)}, status=status.HTTP_200_OK)
 
-        if request.GET.get("view") == "schedule":
-            start = self._parse_today(request.GET.get("start"))
-            end = self._parse_today(request.GET.get("end"))
+        if request.GET.get("view") in ("schedule", "activity"):
+            is_activity = request.GET.get("view") == "activity"
+            start = today if is_activity else self._parse_today(request.GET.get("start"))
+            end = today if is_activity else self._parse_today(request.GET.get("end"))
             if (
-                not request.GET.get("start")
-                or not request.GET.get("end")
+                (is_activity and not request.GET.get("today"))
+                or (not is_activity and (not request.GET.get("start") or not request.GET.get("end")))
                 or start is None
                 or end is None
                 or end < start
@@ -154,7 +155,13 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                 or end == date.max
             ):
                 return Response(
-                    {"error": "Expected a valid start/end date range of at most 63 days (YYYY-MM-DD)."},
+                    {
+                        "error": (
+                            "Expected a valid today date (YYYY-MM-DD)."
+                            if is_activity
+                            else "Expected a valid start/end date range of at most 63 days (YYYY-MM-DD)."
+                        )
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             # Include adjacent completion dates; the client applies the user's timezone.
@@ -164,6 +171,20 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                 | Q(target_date__range=(start, end))
                 | Q(completed_at__date__range=(start - timedelta(days=1), end + timedelta(days=1)))
             )
+            if is_activity:
+                created_or_assigned_ids = Issue.issue_objects.filter(
+                    Q(created_by=request.user) | Q(id__in=assigned_issue_ids),
+                    workspace__slug=slug,
+                    project__project_projectmember__member=request.user,
+                    project__project_projectmember__is_active=True,
+                    project__project_projectmember__deleted_at__isnull=True,
+                ).values("id")
+                base_queryset = Issue.issue_objects.filter(id__in=created_or_assigned_ids)
+                scheduled |= (Q(target_date__lt=today) & ~Q(state__group="completed")) | Q(
+                    start_date__isnull=True,
+                    target_date__isnull=True,
+                    created_at__date__range=(today - timedelta(days=1), today + timedelta(days=1)),
+                )
             results = list(
                 base_queryset.exclude(state__group="cancelled")
                 .filter(scheduled)
@@ -171,7 +192,8 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                     assignee_ids=ArrayAgg(
                         "issue_assignee__assignee_id",
                         distinct=True,
-                        filter=Q(issue_assignee__deleted_at__isnull=True),
+                        filter=Q(issue_assignee__deleted_at__isnull=True, issue_assignee__assignee_id__isnull=False),
+                        default=Value([]),
                     )
                 )
                 .order_by("target_date", "name", "id")
@@ -183,6 +205,7 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                     "start_date",
                     "target_date",
                     "completed_at",
+                    "created_at",
                     "assignee_ids",
                     "created_by",
                     project_identifier=F("project__identifier"),

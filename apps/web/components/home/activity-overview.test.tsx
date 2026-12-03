@@ -1,7 +1,7 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SWRConfig } from "swr";
+import { SWRConfig, useSWRConfig } from "swr";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import type { TScheduledProjectTask } from "@/services/workspace-my-tasks.service";
 import { ActivityOverview } from "./activity-overview";
@@ -19,8 +19,19 @@ import {
 const state = vi.hoisted(() => ({
   personal: vi.fn(),
   schedule: vi.fn(),
+  activity: vi.fn(),
   peek: vi.fn(),
+  patch: vi.fn(),
+  updateIssue: vi.fn(),
+  fetchIssue: vi.fn(),
+  fetchMembers: vi.fn(),
+  invite: vi.fn(),
+  toast: vi.fn(),
   canCreate: true,
+  projectIds: ["project"] as string[],
+  projectsLoader: "loaded",
+  projectsFetchStatus: "partial" as string | undefined,
+  currentTime: new Date("2026-10-30T12:00:00Z"),
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@/hooks/store/user", () => ({
@@ -30,17 +41,78 @@ vi.mock("@/hooks/store/user", () => ({
 vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({
     getUserDetails: (id: string) => ({ display_name: id === "alex" ? "Alex Morgan" : "Team Member" }),
+    project: { fetchProjectMembers: state.fetchMembers },
   }),
 }));
+vi.mock("@/hooks/store/use-project", () => ({
+  useProject: () => ({
+    loader: state.projectsLoader,
+    fetchStatus: state.projectsFetchStatus,
+    totalProjectIds: state.projectIds,
+  }),
+}));
+vi.mock("@/hooks/store/use-workspace", () => ({
+  useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Team Space" }) }),
+}));
 vi.mock("@/hooks/use-current-time", () => ({
-  useCurrentTime: () => ({ currentTime: new Date("2026-10-30T12:00:00Z") }),
+  useCurrentTime: () => ({ currentTime: state.currentTime }),
 }));
 vi.mock("@/hooks/store/use-issue-detail", () => ({
-  useIssueDetail: () => ({ peekIssue: null, setPeekIssue: state.peek }),
+  useIssueDetail: () => ({
+    peekIssue: null,
+    setPeekIssue: state.peek,
+    fetchIssue: state.fetchIssue,
+    rootIssueStore: { issues: { updateIssue: state.updateIssue } },
+  }),
+}));
+vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
+vi.mock("@/services/issue/issue.service", () => ({
+  IssueService: class {
+    patchIssue = state.patch;
+  },
+}));
+vi.mock("@/components/profile/new-task.helpers", () => ({ inviteTaskAssignees: state.invite }));
+vi.mock("@/components/profile/task-assignee-select", () => ({
+  TaskAssigneePicker: ({
+    value,
+    onChange,
+    disabled,
+    placeholder,
+    sendInvite,
+  }: {
+    value: string[];
+    onChange: (ids: string[]) => void;
+    disabled: boolean;
+    placeholder: string;
+    sendInvite: (email: string) => Promise<void>;
+  }) => {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button aria-label={placeholder} disabled={disabled} onClick={() => setOpen(!open)}>
+          +
+        </button>
+        {open && (
+          <div>
+            <button disabled={disabled} onClick={() => onChange([...value, "third"])}>
+              Add teammate
+            </button>
+            <button disabled={disabled} onClick={() => onChange(value.filter((id) => id !== "alex"))}>
+              Remove teammate
+            </button>
+            <button disabled={disabled} onClick={() => void sendInvite("new@example.com")}>
+              Invite teammate
+            </button>
+          </div>
+        )}
+      </>
+    );
+  },
 }));
 vi.mock("@/services/workspace-my-tasks.service", () => ({
   MyTasksService: class {
     schedule = state.schedule;
+    activity = state.activity;
   },
 }));
 vi.mock("@/services/personal-task.service", () => ({
@@ -54,6 +126,13 @@ vi.mock("@/components/profile/create-task-button", () => ({
 }));
 vi.mock("@/components/profile/personal-task-dialog", () => ({
   PersonalTaskDialog: ({ task }: { task: TPersonalTask }) => <div role="dialog">{task.name}</div>,
+}));
+vi.mock("@/components/project/create-project-modal", () => ({
+  CreateProjectModal: ({ onClose }: { onClose: () => void }) => (
+    <dialog open>
+      Create project dialog<button onClick={onClose}>Close</button>
+    </dialog>
+  ),
 }));
 
 const personal: TPersonalTask = {
@@ -81,6 +160,7 @@ const project: TScheduledProjectTask = {
   start_date: null,
   target_date: "2026-10-30",
   completed_at: null,
+  created_at: "2026-10-29T12:00:00Z",
 };
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -99,8 +179,16 @@ beforeEach(() => {
   // oxlint-disable-next-line no-extend-native -- JSDOM lacks the Web Animations API used by the menu.
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   state.canCreate = true;
+  state.projectIds = ["project"];
+  state.projectsLoader = "loaded";
+  state.projectsFetchStatus = "partial";
+  state.currentTime = new Date("2026-10-30T12:00:00Z");
   state.personal.mockResolvedValue([]);
   state.schedule.mockResolvedValue({ results: [] });
+  state.activity.mockImplementation((slug: string, today: string) => state.schedule(slug, today, today));
+  state.patch.mockResolvedValue({});
+  state.fetchMembers.mockResolvedValue(undefined);
+  state.fetchIssue.mockResolvedValue(undefined);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -113,11 +201,25 @@ afterEach(async () => {
   if (animationsDescriptor) Object.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
   else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
-async function render() {
+function CacheActions() {
+  const { mutate } = useSWRConfig();
+  return (
+    <>
+      <button onClick={() => void mutate(["personal-tasks", "team", "me"], [personal], { revalidate: false })}>
+        Simulate task saved
+      </button>
+      <button onClick={() => void mutate(["personal-tasks", "team", "me"], [], { revalidate: false })}>
+        Simulate task removed
+      </button>
+    </>
+  );
+}
+async function render(withCacheActions = false) {
   await act(async () => {
     root.render(
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
         <ActivityOverview workspaceSlug="team" />
+        {withCacheActions && <CacheActions />}
       </SWRConfig>
     );
   });
@@ -129,14 +231,77 @@ function button(label: string) {
 it("renders the Figma sections and genuine empty states", async () => {
   await render();
   expect(host.textContent).toContain("Overview");
-  expect(button("Add task")).toBeDefined();
-  expect(button("Add task")?.getAttribute("data-schedule-date")).toBeNull();
+  expect(button("Add task")).toBeUndefined();
   expect(button("New schedule")?.getAttribute("data-schedule-date")).toBe("2026-10-30");
   expect(host.textContent).toContain("Today's Activity");
   expect(host.textContent).toContain("No Activity Yet");
   expect(host.textContent).toContain("No schedule yet");
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-10-26", "2026-11-01");
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-10-30", "2026-10-30");
+});
+
+it("shows first-visit actions when there are no tasks or projects", async () => {
+  state.projectIds = [];
+  await render();
+  const activity = host.querySelector('[aria-labelledby="todays-activity-title"]')!;
+  expect(activity.textContent).toContain("Let's Get Started");
+  expect(activity.textContent).toContain("Create your first task or project.");
+  expect(button("Add Task")).toBeDefined();
+  expect(button("Filter")).toBeUndefined();
+  await act(() => button("Create Project")?.click());
+  expect(host.querySelector("dialog")?.textContent).toContain("Create project dialog");
+  await act(() => button("Close")?.click());
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(button("New schedule")).toBeDefined();
+});
+
+it("does not show the first-visit state when a future task exists", async () => {
+  state.projectIds = [];
+  state.personal.mockResolvedValue([{ ...personal, start_date: null, target_date: "2026-10-31" }]);
+  await render();
+  expect(host.textContent).not.toContain("Let's Get Started");
+  expect(host.textContent).toContain("No Activity Yet");
+});
+
+it("does not claim a first visit while projects are loading", async () => {
+  state.projectIds = [];
+  state.projectsLoader = "init-loader";
+  await render();
+  expect(host.textContent).not.toContain("Let's Get Started");
+});
+
+it("does not claim a first visit when projects have not been fetched successfully", async () => {
+  state.projectIds = [];
+  state.projectsFetchStatus = undefined;
+  await render();
+  expect(host.textContent).not.toContain("Let's Get Started");
+});
+
+it("disables the calendar only while there are no tasks and re-enables it after task creation", async () => {
+  await render(true);
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  const controls = calendar.querySelector("fieldset")!;
+  expect(controls.disabled).toBe(true);
+  expect(calendar.textContent).toContain(
+    "Calendar is unavailable when there are no tasks today or in the displayed period."
+  );
+  expect(calendar.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.matches(":disabled")).toBe(true);
+  expect(button("New schedule")?.matches(":disabled")).toBe(true);
+  await act(() => button("Simulate task saved")?.click());
+  expect(controls.disabled).toBe(false);
+  expect(button("New schedule")?.matches(":disabled")).toBe(false);
+  await act(() => button("Simulate task removed")?.click());
+  expect(controls.disabled).toBe(true);
+});
+
+it("disables the empty calendar even when a task exists outside the displayed period", async () => {
+  state.personal.mockResolvedValue([{ ...personal, start_date: null, target_date: "2026-12-30" }]);
+  await render();
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  expect(calendar.querySelector("fieldset")?.disabled).toBe(true);
+  expect(calendar.querySelector("fieldset")?.classList.contains("opacity-30")).toBe(true);
+  await act(() => calendar.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.click());
+  expect(state.schedule).not.toHaveBeenCalledWith("team", "2026-11-02", "2026-11-08");
 });
 
 async function toggleFilter(label: string) {
@@ -236,14 +401,117 @@ it("loads private and assigned tasks and opens their existing editors", async ()
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Private task");
 });
 
+it("shows overdue and today-created personal and project tasks on today's calendar", async () => {
+  state.personal.mockResolvedValue([
+    { ...personal, id: "overdue", name: "Overdue personal", start_date: null, target_date: "2026-10-28" },
+    {
+      ...personal,
+      id: "undated",
+      name: "New personal",
+      start_date: null,
+      target_date: null,
+      created_at: "2026-10-29T23:30:00Z",
+    },
+  ]);
+  state.activity.mockResolvedValue({
+    results: [
+      { ...project, id: "created", name: "Created overdue", assignee_ids: [], target_date: "2026-10-28" },
+      {
+        ...project,
+        id: "new",
+        name: "Created today",
+        assignee_ids: [],
+        start_date: null,
+        target_date: null,
+        created_at: "2026-10-29T23:30:00Z",
+      },
+      { ...project, id: "old", name: "Old completed", state_group: "completed", completed_at: "2026-10-27T12:00:00Z" },
+      { ...project, id: "future", name: "Future task", target_date: "2026-11-02" },
+    ],
+  });
+  await render();
+  const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
+  expect(table.textContent).toContain("Overdue personal");
+  expect(table.textContent).toContain("New personal");
+  expect(table.textContent).toContain("Created overdue");
+  expect(table.textContent).toContain("Created today");
+  expect(table.textContent).not.toContain("Old completed");
+  expect(table.textContent).not.toContain("Future task");
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  const today = calendar.querySelector('[aria-label="Friday, 30 October 2026"]')!;
+  expect(calendar.textContent).not.toContain("No schedule yet");
+  await act(() => today.querySelector<HTMLButtonElement>('[aria-label^="Show 2 more tasks"]')?.click());
+  expect(today.textContent).toContain("Overdue personal");
+  expect(today.textContent).toContain("New personal");
+  expect(today.textContent).toContain("Created overdue");
+  expect(today.textContent).toContain("Created today");
+  expect(today.textContent).not.toContain("Old completed");
+  expect(today.textContent).not.toContain("Future task");
+  expect(calendar.querySelector('[aria-label="Wednesday, 28 October 2026"]')?.textContent).not.toContain(
+    "Created overdue"
+  );
+  await act(() => button("Created overdue")?.click());
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "created" });
+});
+
+it("shows overdue activity in an otherwise empty calendar and opens the task from today", async () => {
+  state.activity.mockResolvedValue({
+    results: [{ ...project, target_date: "2026-10-24", name: "Overdue project task" }],
+  });
+  await render();
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  const today = calendar.querySelector('[aria-label="Friday, 30 October 2026"]')!;
+  expect(calendar.querySelector("fieldset")?.disabled).toBe(false);
+  expect(calendar.textContent).not.toContain("No schedule yet");
+  expect(today.textContent).toContain("Overdue project task");
+  expect(today.textContent).toContain("Due 24 Oct");
+  await act(() => today.querySelector<HTMLButtonElement>('button[title="Overdue project task"]')?.click());
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  await act(() => calendar.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.click());
+  expect(calendar.textContent).not.toContain("Overdue project task");
+  await act(() => calendar.querySelector<HTMLButtonElement>('[aria-label="Previous period"]')?.click());
+  expect(calendar.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain(
+    "Overdue project task"
+  );
+});
+
+it("deduplicates scheduled activity and shows tasks completed today in the today column", async () => {
+  const completed = {
+    ...project,
+    id: "completed",
+    name: "Completed today",
+    target_date: "2026-10-25",
+    state_group: "completed" as const,
+    completed_at: "2026-10-30T06:00:00Z",
+  };
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.activity.mockResolvedValue({ results: [project, completed] });
+  await render();
+  const today = host.querySelector('[aria-label="Friday, 30 October 2026"]')!;
+  expect(today.querySelectorAll('button[title="Assigned task"]')).toHaveLength(1);
+  expect(today.querySelectorAll('button[title="Completed today"]')).toHaveLength(1);
+  expect(today.querySelector('button[title="Completed today"] [aria-label="Completed"]')).not.toBeNull();
+});
+
+it("reports and retries an activity error when today's calendar is displayed", async () => {
+  state.activity.mockRejectedValue(new Error("Unavailable"));
+  await render();
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  expect(calendar.querySelector('[role="alert"]')?.textContent).toContain("Could not load your tasks");
+  state.activity.mockResolvedValue({ results: [{ ...project, target_date: "2026-10-24" }] });
+  await act(() => calendar.querySelector<HTMLButtonElement>('[role="alert"] button')?.click());
+  expect(calendar.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("Assigned task");
+});
+
 it("shows a previously undated personal task created today in Activity and the calendar", async () => {
   state.personal.mockResolvedValue([
     { ...personal, start_date: null, target_date: null, created_at: "2026-10-29T23:30:00Z" },
   ]);
   await render();
   expect(host.querySelector("table")?.textContent).toContain("Private task");
-  expect(host.querySelector("table")?.textContent).toContain("Due 30 Oct");
+  expect(host.querySelector("table")?.textContent).toContain("No due date");
   expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("Private task");
+  expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("No due date");
   await act(() => button("Private task")?.click());
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Private task");
 });
@@ -263,24 +531,125 @@ it("matches the activity table columns, project subtitles, assignee initials and
   const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
   expect(Array.from(table.querySelectorAll("th")).map((cell) => cell.textContent)).toEqual([
     "ACTIVITY",
-    "ASSIGNED TO",
+    "ORGANIZATION",
+    "PEOPLE",
     "SOURCE",
-    "TIME",
+    "DUE / TIME",
     "ACTIONS",
   ]);
-  const rows = table.querySelectorAll("tbody tr");
+  const rows = table.querySelectorAll<HTMLTableRowElement>("tbody tr");
   expect(rows).toHaveLength(2);
   expect(rows[0].textContent).toContain("Website Redesign");
+  expect(rows[0].cells[1].textContent).toContain("Team Space");
   expect(rows[0].querySelector('[aria-label="Maya Patel"]')?.textContent).toBe("MP");
   expect(rows[0].querySelector('[aria-label="Alex Morgan"]')?.textContent).toBe("AM");
   expect(rows[0].textContent).toContain("PMS");
   expect(rows[0].querySelector("time")?.getAttribute("datetime")).toBe("2026-10-30");
-  expect(rows[0].textContent).toContain("Due 30 Oct");
+  expect(rows[0].textContent).toContain("Due today");
   expect(rows[0].textContent).not.toContain("09:30");
   expect(rows[1].textContent).toContain("Personal task");
+  expect(rows[1].cells[1].textContent).toContain("Personal");
+  expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain(
+    "Team Space · Assigned task"
+  );
   expect(rows[1].querySelector('[aria-label^="Edit assignees"]')).toBeNull();
-  await act(() => rows[0].querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+});
+
+it("adds a project assignee from the Activity dropdown and refreshes the task", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.patch.mockImplementation(async () => {
+    state.schedule.mockResolvedValue({ results: [{ ...project, assignee_ids: ["me", "alex", "third"] }] });
+  });
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
+  expect(state.peek).not.toHaveBeenCalled();
+  await act(() => button("Add teammate")?.click());
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { assignee_ids: ["me", "alex", "third"] });
+  expect(state.updateIssue).toHaveBeenCalledWith("assigned", { assignee_ids: ["me", "alex", "third"] });
+  expect(host.querySelector('[aria-label="1 more assignees"]')).not.toBeNull();
+  expect(state.toast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+});
+
+it("reports an assignment failure and retains the original assignees", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.patch.mockRejectedValue(new Error("Unavailable"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
+  await act(() => button("Add teammate")?.click());
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+  expect(state.updateIssue).not.toHaveBeenCalled();
+  expect(host.querySelector('[aria-label="1 more assignees"]')).toBeNull();
+  log.mockRestore();
+});
+
+it("removes an assignee from the Activity dropdown", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.patch.mockImplementation(async () => {
+    state.schedule.mockResolvedValue({ results: [{ ...project, assignee_ids: ["me"] }] });
+  });
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
+  await act(() => button("Remove teammate")?.click());
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { assignee_ids: ["me"] });
+  expect(host.querySelector('[aria-label="Alex Morgan"]')).toBeNull();
+});
+
+it("disables the assignee picker without project edit permission", async () => {
+  state.canCreate = false;
+  state.schedule.mockResolvedValue({ results: [project] });
+  await render();
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.disabled).toBe(true);
+});
+
+it("invites a teammate from the Activity picker and refreshes the project roster", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.invite.mockResolvedValue({ added: ["new@example.com"], invited: [] });
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
+  await act(() => button("Invite teammate")?.click());
+  expect(state.invite).toHaveBeenCalledWith("team", "project", "assigned", ["new@example.com"]);
+  expect(state.fetchMembers).toHaveBeenCalledWith("team", "project");
+  expect(state.fetchIssue).toHaveBeenCalledWith("team", "project", "assigned");
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Teammate assigned" }));
+});
+
+it("reports a queued invitation without treating it as an immediate assignment", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  state.invite.mockResolvedValue({ added: [], invited: ["new@example.com"] });
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees for Assigned task"]')?.click());
+  await act(() => button("Invite teammate")?.click());
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Invitation queued" }));
+  expect(state.fetchMembers).not.toHaveBeenCalled();
+});
+
+it("sorts activity by real due dates while keeping undated tasks last", async () => {
+  state.personal.mockResolvedValue([
+    personal,
+    {
+      ...personal,
+      id: "undated",
+      name: "Undated",
+      start_date: null,
+      target_date: null,
+      created_at: "2026-10-30T12:00:00Z",
+    },
+  ]);
+  state.schedule.mockResolvedValue({ results: [project] });
+  await render();
+  await filterAction("Sort");
+  const options = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+  expect(options.some((item) => item.textContent?.includes("Last updated"))).toBe(false);
+  const latest = options.find((item) => item.textContent?.includes("Due date (latest first)"));
+  expect(latest).toBeDefined();
+  await act(() => latest?.click());
+  const rows = Array.from(host.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+  expect(rows.map((row) => row.cells[0].textContent)).toEqual([
+    "Private taskPersonal task",
+    "Assigned taskTask · Website Redesign",
+    "UndatedPersonal task",
+  ]);
 });
 
 it("keeps the activity action menu functional and opens the original task detail panel", async () => {
@@ -315,11 +684,14 @@ it("disables project deletion for a non-creator without project admin permission
 });
 
 it("navigates periods, resets Today and switches to a full month grid", async () => {
+  state.personal.mockResolvedValue([personal]);
   await render();
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Oct 26–Nov 1, 2026");
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.click());
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-11-02", "2026-11-08");
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Nov 2–8, 2026");
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous period"]')?.click());
-  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("October 2026");
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Oct 26–Nov 1, 2026");
   await act(() => button("Month")?.click());
   expect(host.textContent).toContain("October 2026");
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-09-28", "2026-11-01");
@@ -332,6 +704,12 @@ it("navigates periods, resets Today and switches to a full month grid", async ()
   );
   expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("30 October 2026");
   expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe("Day");
+});
+
+it("includes both years when the displayed week crosses a year boundary", async () => {
+  state.currentTime = new Date("2026-12-31T12:00:00Z");
+  await render();
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Dec 28, 2026–Jan 3, 2027");
 });
 
 it.each(["Week", "Month"])(
@@ -359,11 +737,13 @@ it.each(["Week", "Month"])(
 );
 
 it("shows errors with retry rather than success-shaped empty states", async () => {
+  state.projectIds = [];
   state.schedule.mockRejectedValue(new Error("Unavailable"));
   await render();
   expect(host.querySelectorAll('[role="alert"]')).toHaveLength(2);
   expect(host.textContent).not.toContain("No Activity Yet");
   expect(host.textContent).not.toContain("No schedule yet");
+  expect(host.textContent).not.toContain("Let's Get Started");
   state.schedule.mockResolvedValue({ results: [] });
   await act(() => button("Retry")?.click());
   expect(host.textContent).toContain("No Activity Yet");
@@ -395,6 +775,7 @@ it("uses Monday-first calendar days across month and year boundaries", () => {
 });
 
 it("navigates day view one date at a time and returns to today", async () => {
+  state.personal.mockResolvedValue([personal]);
   await render();
   await act(() => button("Day")?.click());
   expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe("Day");

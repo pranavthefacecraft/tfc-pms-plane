@@ -50,7 +50,13 @@ export type TMyTasksParams = {
 export type TScheduledProjectTask = Pick<
   TMyTask,
   "id" | "name" | "project_id" | "project_identifier" | "sequence_id" | "target_date" | "completed_at" | "state_group"
-> & { start_date: string | null; project_name: string; assignee_ids: string[]; created_by: string | null };
+> & {
+  start_date: string | null;
+  project_name: string;
+  assignee_ids: string[];
+  created_by: string | null;
+  created_at: string;
+};
 
 export type TMyTaskFile = {
   id: string;
@@ -99,6 +105,13 @@ export class MyTasksService extends APIService {
   async schedule(workspaceSlug: string, start: string, end: string): Promise<{ results: TScheduledProjectTask[] }> {
     const response = await this.get(`/api/workspaces/${workspaceSlug}/my-tasks/`, {
       params: { view: "schedule", start, end },
+    });
+    return response.data;
+  }
+
+  async activity(workspaceSlug: string, today: string): Promise<{ results: TScheduledProjectTask[] }> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/my-tasks/`, {
+      params: { view: "activity", today },
     });
     return response.data;
   }

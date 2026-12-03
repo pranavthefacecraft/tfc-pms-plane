@@ -109,6 +109,8 @@ type MemberSelectCommonProps = {
   searchPlaceholder?: string;
   /** Replaces the default person glyph when the trigger has no selection. */
   emptyTriggerIcon?: IconElement;
+  /** Replaces the trigger icon regardless of selection, for icon-only pickers. */
+  triggerIcon?: IconElement;
   onClose?: () => void;
   className?: string;
   tooltip?: SelectTooltip;
@@ -272,9 +274,10 @@ export function MemberSelect(props: MemberSelectProps) {
       data-testid={testId}
       className={cn(isAvatarGroup && AVATAR_GROUP_TRIGGER_CLASSNAME, className)}
       prependIcon={(members) =>
-        members.length === 0
+        props.triggerIcon ??
+        (members.length === 0
           ? (props.emptyTriggerIcon ?? (props.multiple ? <AssigneeOutline /> : <UserAltOutline />))
-          : undefined
+          : undefined)
       }
       label={(members) => triggerLabel(members, showCountOnMultiple, placeholder)}
       tooltip={tooltip}

@@ -48,7 +48,16 @@ export function sortTasks<T>(tasks: T[], order: TaskSortOrder, today: string, ge
   return sorted.map(({ item }) => item);
 }
 
-export function TaskSortMenu({ value, onChange }: { value: TaskSortOrder; onChange: (value: TaskSortOrder) => void }) {
+export function TaskSortMenu({
+  value,
+  onChange,
+  orders,
+}: {
+  value: TaskSortOrder;
+  onChange: (value: TaskSortOrder) => void;
+  orders?: readonly TaskSortOrder[];
+}) {
+  const options = orders ? SORT_OPTIONS.filter((option) => orders.includes(option.value)) : SORT_OPTIONS;
   return (
     <Menu>
       <MenuTrigger
@@ -69,11 +78,11 @@ export function TaskSortMenu({ value, onChange }: { value: TaskSortOrder; onChan
             marker="radio"
             value={value}
             onValueChange={(next) => {
-              const option = SORT_OPTIONS.find((item) => item.value === next);
+              const option = options.find((item) => item.value === next);
               if (option) onChange(option.value);
             }}
           >
-            {SORT_OPTIONS.map((option) => (
+            {options.map((option) => (
               <MenuRadioItem key={option.value} value={option.value} label={option.label} closeOnClick />
             ))}
           </MenuRadioGroup>

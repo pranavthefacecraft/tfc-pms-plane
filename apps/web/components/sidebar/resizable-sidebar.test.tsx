@@ -124,6 +124,11 @@ it("collapses and expands from the desktop edge control without losing the saved
   await act(() => root.render(<Harness compact />));
   const edge = () => host.querySelector<HTMLButtonElement>('button[aria-controls="main-sidebar"]')!;
   expect(edge().getAttribute("aria-label")).toBe("aria_labels.projects_sidebar.collapse_sidebar");
+  expect(host.querySelector("#main-sidebar")?.classList.contains("group/sidebar-panel")).toBe(true);
+  expect(edge().classList.contains("h-[56px]")).toBe(true);
+  expect(edge().classList.contains("opacity-0")).toBe(true);
+  expect(edge().classList.contains("group-hover/sidebar-panel:opacity-100")).toBe(true);
+  expect(edge().classList.contains("focus-visible:opacity-100")).toBe(true);
   expect(edge().querySelector(".lucide-chevron-left")).not.toBeNull();
   await act(() => edge().click());
   expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe("60px");

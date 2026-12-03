@@ -55,7 +55,7 @@ export const WorkspaceHomeView = observer(function WorkspaceHomeView() {
         <HomePeekOverviewsRoot />
         <ContentWrapper className="bg-pms-content mx-auto scrollbar-hide gap-6 px-page-x dark:bg-surface-1">
           {workspaceSlug && (
-            <div className="mx-auto w-full max-w-[1100px]">
+            <div className="w-full">
               <ActivityOverview key={workspaceSlug.toString()} workspaceSlug={workspaceSlug.toString()} />
             </div>
           )}

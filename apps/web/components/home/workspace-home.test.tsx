@@ -29,5 +29,7 @@ it("shows Overview and dashboard widgets without the greeting, preserving task p
     element.getAttribute("data-testid")
   );
   expect(sections).toEqual(["overview", "widgets"]);
+  const overviewWrapper = host.querySelector('[data-testid="overview"]')?.parentElement;
+  expect(overviewWrapper?.className).toBe("w-full");
   expect(host.querySelector('[data-testid="peek"]')).not.toBeNull();
 });
