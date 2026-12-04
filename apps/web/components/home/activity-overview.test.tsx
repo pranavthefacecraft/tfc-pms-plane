@@ -28,9 +28,6 @@ const state = vi.hoisted(() => ({
   invite: vi.fn(),
   toast: vi.fn(),
   canCreate: true,
-  projectIds: ["project"] as string[],
-  projectsLoader: "loaded",
-  projectsFetchStatus: "partial" as string | undefined,
   currentTime: new Date("2026-10-30T12:00:00Z"),
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
@@ -42,13 +39,6 @@ vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({
     getUserDetails: (id: string) => ({ display_name: id === "alex" ? "Alex Morgan" : "Team Member" }),
     project: { fetchProjectMembers: state.fetchMembers },
-  }),
-}));
-vi.mock("@/hooks/store/use-project", () => ({
-  useProject: () => ({
-    loader: state.projectsLoader,
-    fetchStatus: state.projectsFetchStatus,
-    totalProjectIds: state.projectIds,
   }),
 }));
 vi.mock("@/hooks/store/use-workspace", () => ({
@@ -179,9 +169,6 @@ beforeEach(() => {
   // oxlint-disable-next-line no-extend-native -- JSDOM lacks the Web Animations API used by the menu.
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   state.canCreate = true;
-  state.projectIds = ["project"];
-  state.projectsLoader = "loaded";
-  state.projectsFetchStatus = "partial";
   state.currentTime = new Date("2026-10-30T12:00:00Z");
   state.personal.mockResolvedValue([]);
   state.schedule.mockResolvedValue({ results: [] });
@@ -234,14 +221,13 @@ it("renders the Figma sections and genuine empty states", async () => {
   expect(button("Add task")).toBeUndefined();
   expect(button("New schedule")?.getAttribute("data-schedule-date")).toBe("2026-10-30");
   expect(host.textContent).toContain("Today's Activity");
-  expect(host.textContent).toContain("No Activity Yet");
+  expect(host.textContent).toContain("Let's Get Started");
   expect(host.textContent).toContain("No schedule yet");
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-10-26", "2026-11-01");
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-10-30", "2026-10-30");
 });
 
-it("shows first-visit actions when there are no tasks or projects", async () => {
-  state.projectIds = [];
+it("shows getting-started actions whenever today's activity is empty", async () => {
   await render();
   const activity = host.querySelector('[aria-labelledby="todays-activity-title"]')!;
   expect(activity.textContent).toContain("Let's Get Started");
@@ -255,24 +241,23 @@ it("shows first-visit actions when there are no tasks or projects", async () => 
   expect(button("New schedule")).toBeDefined();
 });
 
-it("does not show the first-visit state when a future task exists", async () => {
-  state.projectIds = [];
+it("shows getting-started actions even when future tasks exist", async () => {
   state.personal.mockResolvedValue([{ ...personal, start_date: null, target_date: "2026-10-31" }]);
   await render();
-  expect(host.textContent).not.toContain("Let's Get Started");
-  expect(host.textContent).toContain("No Activity Yet");
+  expect(host.textContent).toContain("Let's Get Started");
+  expect(button("Add Task")).toBeDefined();
+  expect(button("Filter")).toBeUndefined();
+  expect(host.querySelector('[aria-label="Saturday, 31 October 2026"]')?.textContent).toContain("Private task");
 });
 
-it("does not claim a first visit while projects are loading", async () => {
-  state.projectIds = [];
-  state.projectsLoader = "init-loader";
+it("does not show getting-started actions while personal tasks are loading", async () => {
+  state.personal.mockReturnValue(new Promise(() => {}));
   await render();
   expect(host.textContent).not.toContain("Let's Get Started");
 });
 
-it("does not claim a first visit when projects have not been fetched successfully", async () => {
-  state.projectIds = [];
-  state.projectsFetchStatus = undefined;
+it("does not show getting-started actions while today's project tasks are loading", async () => {
+  state.activity.mockReturnValue(new Promise(() => {}));
   await render();
   expect(host.textContent).not.toContain("Let's Get Started");
 });
@@ -520,7 +505,7 @@ it("keeps explicitly future-dated personal tasks out of today's activity", async
   state.personal.mockResolvedValue([{ ...personal, start_date: null, target_date: "2026-10-31" }]);
   await render();
   expect(host.querySelector("table")).toBeNull();
-  expect(host.textContent).toContain("No Activity Yet");
+  expect(host.textContent).toContain("Let's Get Started");
   expect(host.querySelector('[aria-label="Saturday, 31 October 2026"]')?.textContent).toContain("Private task");
 });
 
@@ -737,7 +722,6 @@ it.each(["Week", "Month"])(
 );
 
 it("shows errors with retry rather than success-shaped empty states", async () => {
-  state.projectIds = [];
   state.schedule.mockRejectedValue(new Error("Unavailable"));
   await render();
   expect(host.querySelectorAll('[role="alert"]')).toHaveLength(2);
@@ -746,7 +730,7 @@ it("shows errors with retry rather than success-shaped empty states", async () =
   expect(host.textContent).not.toContain("Let's Get Started");
   state.schedule.mockResolvedValue({ results: [] });
   await act(() => button("Retry")?.click());
-  expect(host.textContent).toContain("No Activity Yet");
+  expect(host.textContent).toContain("Let's Get Started");
 });
 
 it("does not fetch private tasks or offer creation to guests", async () => {

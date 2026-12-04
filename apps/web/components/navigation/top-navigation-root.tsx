@@ -58,7 +58,11 @@ export const TopNavigationRoot = observer(function TopNavigationRoot({
         }
       )}
     >
-      {showSidebarToggle && <AppSidebarToggleButton />}
+      {showSidebarToggle && (
+        <div className="md:hidden">
+          <AppSidebarToggleButton />
+        </div>
+      )}
       {workspaceSlug && (
         <div hidden className="hidden">
           <TopNavCreateMenu workspaceSlug={workspaceSlug.toString()} />

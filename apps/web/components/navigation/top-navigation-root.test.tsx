@@ -109,6 +109,7 @@ it.each([false, true])("can repeatedly restore the sidebar, initially collapsed:
       expect(expand).not.toBeNull();
       expect(expand?.closest("aside")).toBeNull();
       expect(expand?.closest("[hidden]")).toBeNull();
+      expect(expand?.parentElement?.classList.contains("md:hidden")).toBe(true);
       expect(host.textContent).not.toContain("Workspace");
       expect(localStorage.getItem("app_sidebar_collapsed")).toBe("true");
       await act(() => expand!.click());

@@ -213,9 +213,12 @@ light-blue sidebar highlight; its route and dashboard functionality are unchange
 The dashboard Activity/Manage widgets header row is temporarily hidden, with
 its component and widget-settings actions retained. The sidebar Activity link
 and dashboard widgets remain visible.
-Activity now opens with Overview, Add task, Today's Activity, and a navigable
+Activity now opens with Overview, Today's Activity, and a navigable
 Monday-first Day/Week/Month calendar. These sections show the current user's private
 personal tasks and assigned project tasks; existing dashboard widgets remain below.
+When Today's Activity is empty, workspace admins and members see **Let's Get Started**
+with **Add Task** and **Create Project**, even if projects or future tasks exist.
+Loading and error states remain distinct, and guests are not offered creation actions.
 The legacy greeting/date and quickstart guide below the calendar are hidden.
 Quicklinks and Recents are visually hidden; their components, stored data,
 and widget functionality are retained.
@@ -353,7 +356,8 @@ Search, Inbox and profile remain available in a top bar
 over the main content instead of spanning the sidebar. When the sidebar is
 collapsed on desktop, the sidebar remains a 60px icon rail with labeled navigation,
 Tools, settings, project icons, help and logout. The compact rail displays the
-supplied Clevdex symbol at the top; its single expand control stays in the top bar. Expanding
+supplied Clevdex symbol at the top; its expand/collapse control stays on the sidebar
+edge, without a duplicate icon beside the desktop search box. Expanding
 restores its saved full width. Favorites and project management controls remain
 in the expanded sidebar. Mobile keeps the existing hide/show overlay behavior,
 and the top bar retains an expand-sidebar button rather than the old workspace

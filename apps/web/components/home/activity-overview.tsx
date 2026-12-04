@@ -10,7 +10,6 @@ import { PersonalTaskDialog } from "@/components/profile/personal-task-dialog";
 import { CreateProjectModal } from "@/components/project/create-project-modal";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useMember } from "@/hooks/store/use-member";
-import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
 import { useCurrentTime } from "@/hooks/use-current-time";
@@ -71,7 +70,6 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   const { allowPermissions } = useUserPermissions();
   const { mutate } = useSWRConfig();
   const { getUserDetails } = useMember();
-  const { loader: projectsLoader, fetchStatus: projectsFetchStatus, totalProjectIds } = useProject();
   const { getWorkspaceBySlug } = useWorkspace();
   const workspaceName = getWorkspaceBySlug(workspaceSlug)?.name || workspaceSlug;
   const { currentTime } = useCurrentTime();
@@ -99,18 +97,8 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
     !data.activityError &&
     !data.scheduleLoading &&
     !data.scheduleError;
-  const isFirstVisit =
-    canCreate &&
-    projectsLoader === "loaded" &&
-    Boolean(projectsFetchStatus) &&
-    totalProjectIds?.length === 0 &&
-    !data.activityLoading &&
-    !data.activityError &&
-    !data.scheduleLoading &&
-    !data.scheduleError &&
-    personal.data?.length === 0 &&
-    activity.data?.results.length === 0 &&
-    schedule.data?.results.length === 0;
+  const showEmptyActivityActions =
+    canCreate && !data.activityLoading && !data.activityError && data.todayTasks.length === 0;
   const { mutate: refreshSchedule } = schedule;
   const { mutate: refreshActivity } = activity;
   const wasPeekOpen = useRef(false);
@@ -178,8 +166,8 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
             />
           )
         }
-        firstVisitActions={
-          isFirstVisit ? (
+        emptyActivityActions={
+          showEmptyActivityActions ? (
             <>
               <ProfileCreateTaskButton
                 workspaceSlug={workspaceSlug}

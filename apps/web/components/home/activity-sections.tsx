@@ -226,14 +226,14 @@ export function TodayActivity({
   onShareTask,
   onDeleteTask,
   canDeleteTask,
-  firstVisitActions,
+  emptyActivityActions,
   today,
   workspaceName,
   renderAssigneePicker,
 }: TaskSectionProps &
   TaskActions & {
     assignees: Record<string, TActivityAssignee[]>;
-    firstVisitActions?: ReactNode;
+    emptyActivityActions?: ReactNode;
     today: string;
     workspaceName: string;
     renderAssigneePicker: (task: TOverviewTask) => ReactNode;
@@ -256,7 +256,7 @@ export function TodayActivity({
         <h2 id="todays-activity-title" className="text-16 font-semibold">
           Today&apos;s Activity
         </h2>
-        {!firstVisitActions && (
+        {!emptyActivityActions && (
           <div className="flex items-center gap-2">
             <ActivityFilter tasks={tasks} value={filter} onApply={setFilter} />
             {tasks.length > 0 && (
@@ -276,14 +276,14 @@ export function TodayActivity({
           <p role="status" className="p-6 text-13 text-secondary">
             Loading today&apos;s activity...
           </p>
-        ) : firstVisitActions ? (
+        ) : emptyActivityActions ? (
           <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 p-6 text-center">
             <span className="flex size-9 items-center justify-center rounded-full bg-[#EAF2FF] text-[#135DDD]">
               <BriefcaseBusiness className="size-4" aria-hidden="true" />
             </span>
             <h3 className="text-16 font-semibold">Let&apos;s Get Started</h3>
             <p className="text-13 text-secondary">Create your first task or project.</p>
-            <div className="flex flex-wrap justify-center gap-2">{firstVisitActions}</div>
+            <div className="flex flex-wrap justify-center gap-2">{emptyActivityActions}</div>
           </div>
         ) : visibleTasks.length ? (
           <div className="overflow-x-auto px-3 py-2">
