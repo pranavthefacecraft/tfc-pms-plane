@@ -11,6 +11,7 @@ import {
   overviewTasks,
   taskActiveToday,
   taskOnDate,
+  taskCalendarDate,
   zonedDateKey,
   defaultActivityFilter,
   matchesActivityFilter,
@@ -529,6 +530,15 @@ it("keeps explicitly future-dated personal tasks out of today's activity", async
   expect(host.querySelector('[aria-label="Saturday, 31 October 2026"]')?.textContent).toContain("Private task");
 });
 
+it("shows a multi-day task once on its due date instead of every day it spans", async () => {
+  state.personal.mockResolvedValue([{ ...personal, start_date: "2026-10-26", target_date: "2026-10-31" }]);
+  await render();
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  expect(calendar.querySelector('[aria-label="Saturday, 31 October 2026"]')?.textContent).toContain("Private task");
+  expect(calendar.querySelector('[aria-label="Thursday, 29 October 2026"]')?.textContent).not.toContain("Private task");
+  expect(calendar.querySelector('[aria-label="Monday, 26 October 2026"]')?.textContent).not.toContain("Private task");
+});
+
 it("matches the activity table columns, project subtitles, assignee initials and date-only schedules", async () => {
   state.personal.mockResolvedValue([personal]);
   state.schedule.mockResolvedValue({ results: [project] });
@@ -814,6 +824,8 @@ it("handles spanning, undated and completed tasks using the user's timezone", ()
   const [task] = overviewTasks([personal], []);
   expect(taskOnDate(task, "2026-10-30")).toBe(true);
   expect(taskOnDate(task, "2026-11-01")).toBe(false);
+  expect(taskCalendarDate(task)).toBe("2026-10-31");
+  expect(taskCalendarDate(overviewTasks([{ ...personal, target_date: null }], [])[0])).toBe("2026-10-29");
   expect(taskActiveToday(task, "2026-10-30")).toBe(true);
   const [undated] = overviewTasks([{ ...personal, start_date: null, target_date: null }], []);
   expect(taskActiveToday(undated, "2026-10-30")).toBe(false);

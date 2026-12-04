@@ -289,8 +289,10 @@ Meeting, Appointment, and Other are reserved options that match nothing yet.
 Checkbox changes apply only after Apply; Reset selects all options in the draft.
 Clear filters restores all results immediately. Filters affect Today's Activity
 only, not the calendar, and reset when the page is left/reloaded.
-Calendar entries span their start/due dates (or use whichever
-date is set). New personal tasks with neither date set default to a due date of
+Calendar entries appear once, on their due date (or start date when no due date
+is set); multi-day tasks are not repeated across every day they span. Today's
+Activity still includes tasks whose start–due range covers today. New personal
+tasks with neither date set default to a due date of
 today in the user's timezone. Previously undated personal tasks appear on their
 creation day in Activity and the calendar without changing their saved dates.
 User's Calendar uses segmented Day/Week/Month controls, a month/date heading,

@@ -99,6 +99,9 @@ export function taskOnDate(task: TOverviewTask, day: string) {
   return Boolean(start && end && start <= day && day <= end);
 }
 
+// The calendar shows each task once, on its due date (or start date when no due date is set).
+export const taskCalendarDate = (task: TOverviewTask) => task.target_date ?? task.start_date;
+
 export function taskActiveToday(task: TOverviewTask, today: string, timeZone?: string) {
   const source = task.personal ?? task.project;
   const createdToday =

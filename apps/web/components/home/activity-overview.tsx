@@ -22,7 +22,7 @@ import {
   dateKey,
   overviewTasks,
   taskActiveToday,
-  taskOnDate,
+  taskCalendarDate,
   zonedDateKey,
 } from "./activity-overview.helpers";
 import { ActivityCalendar, TodayActivity } from "./activity-sections";
@@ -92,7 +92,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   const { personal, schedule, activity } = data;
   const calendarDisabled =
     data.todayTasks.length === 0 &&
-    !days.some((day) => data.calendarTasks.some((task) => taskOnDate(task, dateKey(day)))) &&
+    !days.some((day) => data.calendarTasks.some((task) => taskCalendarDate(task) === dateKey(day))) &&
     !data.activityLoading &&
     !data.activityError &&
     !data.scheduleLoading &&

@@ -15,7 +15,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makepl
 import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
 import type { TaskSortOrder } from "@/components/common/task-sort";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
-import { dateKey, taskOnDate } from "./activity-overview.helpers";
+import { dateKey, taskCalendarDate } from "./activity-overview.helpers";
 import { ActivityFilter } from "./activity-filter";
 import { defaultActivityFilter, matchesActivityFilter } from "./activity-overview.helpers";
 
@@ -419,7 +419,7 @@ function CalendarGrid({
 } & Pick<TaskSectionProps, "tasks" | "onOpenTask">) {
   const daysWithTasks = days.map((day) => {
     const key = dateKey(day);
-    const scheduled = tasks.filter((task) => taskOnDate(task, key));
+    const scheduled = tasks.filter((task) => taskCalendarDate(task) === key);
     const dayTasks = key === today ? [...scheduled, ...todayTasks] : scheduled;
     return { day, key, tasks: Array.from(new Map(dayTasks.map((task) => [task.key, task])).values()) };
   });
