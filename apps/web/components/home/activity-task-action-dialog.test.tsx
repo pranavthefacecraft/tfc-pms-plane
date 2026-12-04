@@ -1,5 +1,7 @@
 import { act } from "react";
 import type { ReactNode } from "react";
+import { AxiosError } from "axios";
+import type { AxiosResponse } from "axios";
 import { createRoot } from "react-dom/client";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -28,10 +30,13 @@ vi.mock("@/services/personal-task.service", () => ({
 }));
 vi.mock("@/services/issue/issue.service", () => ({
   IssueService: class {
-    deleteIssue = state.deleteIssue;
+    delete = state.deleteIssue;
   },
 }));
 vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
+vi.mock("./activity-project-task-share-dialog", () => ({
+  ActivityProjectTaskShareDialog: ({ task }: { task: { name: string } }) => <div>Project sharing: {task.name}</div>,
+}));
 function Wrapper({ children }: { children: ReactNode }) {
   return <div>{children}</div>;
 }
@@ -134,12 +139,11 @@ it("requires explicit opt-in, copies a public personal link and allows revocatio
   expect(state.revoke).toHaveBeenCalledWith("team", "personal");
   expect(host.querySelector("input")).toBeNull();
 });
-it("copies project links without enabling public access", async () => {
+it("opens project access sharing without enabling personal-task public access", async () => {
   await render("share", project);
-  await act(() => button("Copy link").click());
-  expect(state.copy).toHaveBeenCalledWith(expect.stringContaining("/team/"));
+  expect(host.textContent).toContain("Project sharing: Project task");
+  expect(state.copy).not.toHaveBeenCalled();
   expect(state.share).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("Existing project permissions");
 });
 it("requires delete confirmation and refreshes only after success", async () => {
   await render("delete");
@@ -156,6 +160,23 @@ it("surfaces deletion errors and keeps the dialog open", async () => {
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Request failed");
   expect(state.deleted).not.toHaveBeenCalled();
   expect(state.close).not.toHaveBeenCalled();
+});
+it("treats an already-deleted project task as deleted but surfaces other failures", async () => {
+  state.deleteIssue.mockRejectedValueOnce(
+    new AxiosError("Not found", "ERR_BAD_REQUEST", undefined, undefined, { status: 404 } as AxiosResponse)
+  );
+  await render("delete", project);
+  await act(() => button("Delete task").click());
+  expect(state.deleteIssue).toHaveBeenCalledWith("/api/workspaces/team/projects/project/issues/issue/");
+  expect(state.deleted).toHaveBeenCalledOnce();
+  expect(state.close).toHaveBeenCalledOnce();
+
+  state.deleteIssue.mockRejectedValueOnce(
+    new AxiosError("Forbidden", "ERR_BAD_REQUEST", undefined, undefined, { status: 403 } as AxiosResponse)
+  );
+  await act(() => button("Delete task").click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Request failed");
+  expect(state.deleted).toHaveBeenCalledOnce();
 });
 it("exposes the generated link and revocation when clipboard access fails", async () => {
   state.copy.mockRejectedValue(new Error("clipboard denied"));

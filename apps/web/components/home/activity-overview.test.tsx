@@ -44,6 +44,9 @@ vi.mock("@/hooks/store/use-member", () => ({
 vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Team Space" }) }),
 }));
+vi.mock("@/hooks/store/use-project", () => ({
+  useProject: () => ({ fetchProjectDetails: vi.fn() }),
+}));
 vi.mock("@/hooks/use-current-time", () => ({
   useCurrentTime: () => ({ currentTime: state.currentTime }),
 }));

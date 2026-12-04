@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TProject } from "@plane/types";
+import type { TScheduledProjectTask } from "@/services/workspace-my-tasks.service";
 import { InviteCollaboratorsDialog } from "./invite-collaborators-dialog";
 import { accessNote, accessRoleLabel } from "./invite-collaborators.helpers";
 
@@ -20,6 +21,12 @@ const mocks = vi.hoisted(() => ({
   fetchProject: vi.fn(),
   copy: vi.fn(),
   toast: vi.fn(),
+  shareStatus: vi.fn(),
+  enableShare: vi.fn(),
+  revokeShare: vi.fn(),
+  clipboard: vi.fn(),
+  removeMember: vi.fn(),
+  workspaceRole: 20,
   members: ["me", "eve"] as string[],
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
@@ -29,7 +36,13 @@ vi.mock("@makeplane/propel/components/dialog", () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 }));
 vi.mock("@plane/blocks/toast", () => ({ setToast: mocks.toast }));
-vi.mock("@plane/utils", () => ({ copyUrlToClipboard: mocks.copy }));
+vi.mock("@plane/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@plane/utils")>()),
+  copyUrlToClipboard: mocks.copy,
+}));
+vi.mock("@/services/issue/issue-sharing.service", () => ({
+  issueSharingService: { status: mocks.shareStatus, enable: mocks.enableShare, revoke: mocks.revokeShare },
+}));
 vi.mock("@/hooks/store/user", () => ({
   useUser: () => ({ data: { id: "me", display_name: "Pat Owner", email: "me@acme.test" } }),
 }));
@@ -45,13 +58,18 @@ vi.mock("@/hooks/store/use-member", () => ({
     getUserDetails: (id: string) => ({ id, display_name: people[id].name, email: `${id}@acme.test` }),
     workspace: {
       workspaceMemberIds: Object.keys(people),
-      getWorkspaceMemberDetails: (id: string) => ({ id, role: people[id].role, is_active: true }),
+      getWorkspaceMemberDetails: (id: string) => ({
+        id,
+        role: id === "me" ? mocks.workspaceRole : people[id].role,
+        is_active: true,
+      }),
       fetchWorkspaceMembers: mocks.fetchWorkspace,
     },
     project: {
       fetchProjectMembers: mocks.fetchMembers,
       getProjectMemberIds: () => mocks.members,
       getProjectMemberDetails: (id: string) => ({ role: id === "me" ? 20 : 15 }),
+      removeMemberFromProject: mocks.removeMember,
     },
   }),
 }));
@@ -62,6 +80,21 @@ vi.mock("@/services/project-collaborators.service", () => ({
 }));
 
 const PROJECT = { id: "p1", name: "Website", member_role: 20, created_by: "me", network: 0 } as unknown as TProject;
+const TASK: TScheduledProjectTask = {
+  id: "issue",
+  name: "Update dashboard",
+  project_id: "p1",
+  project_identifier: "WEB",
+  project_name: "Website",
+  sequence_id: 7,
+  state_group: "started",
+  start_date: null,
+  target_date: "2026-12-04",
+  completed_at: null,
+  assignee_ids: ["me"],
+  created_by: "me",
+  created_at: "2026-12-04T10:00:00Z",
+};
 
 describe("invite collaborators helpers", () => {
   it("labels the creator as Owner and others by project role", () => {
@@ -83,11 +116,18 @@ describe("InviteCollaboratorsDialog", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("navigator", { clipboard: { writeText: mocks.clipboard } });
     mocks.members = ["me", "eve"];
+    mocks.workspaceRole = 20;
     mocks.fetchMembers.mockResolvedValue([]);
     mocks.fetchWorkspace.mockResolvedValue([]);
     mocks.fetchProject.mockResolvedValue({});
     mocks.invite.mockResolvedValue({ added: ["ann@acme.test"], invited: [] });
+    mocks.shareStatus.mockResolvedValue({ token: null });
+    mocks.enableShare.mockResolvedValue({ token: "public-token" });
+    mocks.revokeShare.mockResolvedValue(undefined);
+    mocks.clipboard.mockResolvedValue(undefined);
+    mocks.removeMember.mockResolvedValue(undefined);
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -96,13 +136,14 @@ describe("InviteCollaboratorsDialog", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
   });
 
-  const render = async (project: TProject = PROJECT) => {
+  const render = async (project: TProject = PROJECT, task?: TScheduledProjectTask) => {
     await act(async () =>
       root.render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-          <InviteCollaboratorsDialog workspaceSlug="acme" project={project} onClose={vi.fn()} />
+          <InviteCollaboratorsDialog workspaceSlug="acme" project={project} task={task} onClose={vi.fn()} />
         </SWRConfig>
       )
     );
@@ -192,11 +233,120 @@ describe("InviteCollaboratorsDialog", () => {
   });
 
   it("copies the project link and hides the invite box for non-admins", async () => {
+    mocks.workspaceRole = 15;
     await render({ ...PROJECT, member_role: 15 } as TProject);
     expect(host.querySelector("#invite-collaborators-input")).toBeNull();
     expect(host.textContent).toContain("Only project admins can invite collaborators.");
     const copy = [...host.querySelectorAll("button")].find((button) => button.textContent === "Copy project link")!;
     await act(async () => copy.click());
     expect(mocks.copy).toHaveBeenCalledWith("acme/projects/p1/board");
+  });
+
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find((item) => item.textContent?.trim() === text)!;
+  const changeAccess = async (value: string) => {
+    const select = host.querySelector<HTMLSelectElement>("#task-share-access")!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  it("shows task sharing, inherited access and copies a restricted link without publishing", async () => {
+    await render(PROJECT, TASK);
+    expect(host.querySelector("h2")?.textContent).toBe("Share Update dashboard");
+    expect(host.textContent).toContain("Who has access");
+    expect(host.textContent).toContain("Invitations grant access to the whole project");
+    expect(host.textContent).toContain("eve@acme.test");
+    expect(mocks.shareStatus).toHaveBeenCalledWith("acme", "p1", "issue");
+    await act(() => button("Copy task link").click());
+    expect(mocks.clipboard).toHaveBeenCalledWith(expect.stringContaining("/acme/"));
+    expect(mocks.enableShare).not.toHaveBeenCalled();
+  });
+
+  it("enables a read-only public link explicitly, copies it and revokes it", async () => {
+    await render(PROJECT, TASK);
+    await changeAccess("anyone");
+    expect(mocks.enableShare).toHaveBeenCalledWith("acme", "p1", "issue");
+    expect(host.querySelector<HTMLInputElement>("input[readonly]")?.value).toContain(
+      "/shared/project-tasks/public-token/"
+    );
+    await act(() => button("Copy task link").click());
+    expect(mocks.clipboard).toHaveBeenCalledWith(`${window.location.origin}/shared/project-tasks/public-token/`);
+    await changeAccess("project");
+    expect(mocks.revokeShare).toHaveBeenCalledWith("acme", "p1", "issue");
+    expect(host.querySelector("input[readonly]")).toBeNull();
+    await act(() => button("Copy task link").click());
+    expect(mocks.clipboard).toHaveBeenLastCalledWith(expect.not.stringContaining("public-token"));
+  });
+
+  it("adds a teammate from task sharing without assigning the task", async () => {
+    await render(PROJECT, TASK);
+    await type("ann@acme.test");
+    await act(() => button("Invite").click());
+    expect(mocks.invite).toHaveBeenCalledWith("acme", "p1", [{ email: "ann@acme.test", role: 15 }]);
+  });
+
+  it("confirms project-wide removal before removing a teammate", async () => {
+    await render(PROJECT, TASK);
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove Eve Stone from project"]')!.click());
+    expect(mocks.removeMember).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("not just access to this task");
+    await act(() => button("Remove from project").click());
+    expect(mocks.removeMember).toHaveBeenCalledWith("acme", "p1", "eve");
+    expect(mocks.fetchMembers).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[aria-label="Remove Pat Owner from project"]')).toBeNull();
+  });
+
+  it("keeps removal failures visible without reporting success", async () => {
+    mocks.removeMember.mockRejectedValueOnce(new Error("Forbidden"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render(PROJECT, TASK);
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove Eve Stone from project"]')!.click());
+    await act(() => button("Remove from project").click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not remove project access");
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
+    vi.restoreAllMocks();
+  });
+
+  it("lets non-admins copy the task link but not change access or invite", async () => {
+    mocks.workspaceRole = 15;
+    await render({ ...PROJECT, member_role: 15 }, TASK);
+    expect(host.querySelector<HTMLSelectElement>("#task-share-access")?.disabled).toBe(true);
+    expect(host.querySelector("#invite-collaborators-input")).toBeNull();
+    expect(host.querySelector('[aria-label="Remove Eve Stone from project"]')).toBeNull();
+    await act(() => button("Copy task link").click());
+    expect(mocks.clipboard).toHaveBeenCalledOnce();
+  });
+
+  it("reports failed public access changes without switching the access setting", async () => {
+    mocks.enableShare.mockRejectedValueOnce(new Error("Forbidden"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render(PROJECT, TASK);
+    await changeAccess("anyone");
+    expect(host.querySelector<HTMLSelectElement>("#task-share-access")?.value).toBe("project");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not complete the sharing action");
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
+    vi.restoreAllMocks();
+  });
+
+  it("blocks copying when sharing settings cannot load", async () => {
+    mocks.shareStatus.mockRejectedValueOnce(new Error("offline"));
+    await render(PROJECT, TASK);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load sharing settings");
+    expect(button("Copy task link").disabled).toBe(true);
+    expect(mocks.enableShare).not.toHaveBeenCalled();
+  });
+
+  it("preserves the public link and shows an error when the clipboard is unavailable", async () => {
+    mocks.shareStatus.mockResolvedValueOnce({ token: "existing-token" });
+    mocks.clipboard.mockRejectedValueOnce(new Error("clipboard denied"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render(PROJECT, TASK);
+    await act(() => button("Copy task link").click());
+    expect(host.querySelector<HTMLInputElement>("input[readonly]")?.value).toContain("existing-token");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
+    vi.restoreAllMocks();
   });
 });

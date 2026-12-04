@@ -9,6 +9,7 @@ import type { RouteConfig, RouteConfigEntry } from "@react-router/dev/routes";
 
 export const coreRoutes: RouteConfigEntry[] = [
   route("shared/personal-tasks/:token", "./shared-personal-task.tsx"),
+  route("shared/project-tasks/:token", "./shared-project-task.tsx"),
   // ========================================================================
   // USER MANAGEMENT ROUTES
   // ========================================================================

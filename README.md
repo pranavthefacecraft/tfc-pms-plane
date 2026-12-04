@@ -219,6 +219,16 @@ personal tasks and assigned project tasks; existing dashboard widgets remain bel
 When Today's Activity is empty, workspace admins and members see **Let's Get Started**
 with **Add Task** and **Create Project**, even if projects or future tasks exist.
 Loading and error states remain distinct, and guests are not offered creation actions.
+The Activity task menu's **Share** action opens project-task access settings:
+project admins can invite by name or email as an Editor or Viewer, review project
+members, and confirm removing a teammate from the whole project. Invitations grant
+project-wide access, not task-only access. By default, copied task links require
+existing project access. Admins can opt into **Anyone with the link (view only)**;
+this exposes only the selected task's name, plain-text description, priority, dates,
+and completion status, without authentication or editing. Returning to project-only
+access revokes the old public link; enabling it again generates a new link.
+Personal-task sharing is unchanged. The project-task public-link feature requires
+API migration `0142_issue_public_sharing` before use.
 The legacy greeting/date and quickstart guide below the calendar are hidden.
 Quicklinks and Recents are visually hidden; their components, stored data,
 and widget functionality are retained.

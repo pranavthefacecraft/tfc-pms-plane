@@ -184,6 +184,22 @@ class TestMyTasks:
         assert session_client.get(_url(workspace.slug, view="activity", today=TODAY)).json() == {"results": []}
 
     @pytest.mark.django_db
+    @pytest.mark.parametrize("view", ["activity", "schedule"])
+    def test_hides_subtasks_of_deleted_parent_before_async_cascade(
+        self, session_client, workspace, create_user, project_states, view
+    ):
+        project, states = project_states
+        parent = _task(project, states["started"], create_user, "Parent", TODAY)
+        child = _task(project, states["started"], create_user, "Child", TODAY)
+        kept = _task(project, states["started"], create_user, "Kept", TODAY)
+        Issue.objects.filter(id=child.id).update(parent=parent)
+        Issue.all_objects.filter(id=parent.id).update(deleted_at=timezone.now())
+
+        params = {"today": TODAY} if view == "activity" else {"start": TODAY, "end": TODAY}
+        results = session_client.get(_url(workspace.slug, view=view, **params)).json()["results"]
+        assert [item["id"] for item in results] == [str(kept.id)]
+
+    @pytest.mark.django_db
     @pytest.mark.parametrize("params", [{}, {"today": "0001-01-01"}, {"today": "9999-12-31"}])
     def test_activity_rejects_missing_or_boundary_date(self, session_client, workspace, params):
         response = session_client.get(_url(workspace.slug, view="activity", **params))

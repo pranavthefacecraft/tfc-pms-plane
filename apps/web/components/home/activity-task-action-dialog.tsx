@@ -1,4 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from "react";
+import { isAxiosError } from "axios";
 import useSWR from "swr";
 import { Button } from "@makeplane/propel/components/button";
 import {
@@ -15,6 +16,7 @@ import { generateWorkItemLink } from "@plane/utils";
 import { IssueService } from "@/services/issue/issue.service";
 import { personalTaskService, personalTaskError } from "@/services/personal-task.service";
 import type { TOverviewTask } from "./activity-overview.helpers";
+import { ActivityProjectTaskShareDialog } from "./activity-project-task-share-dialog";
 
 const issueService = new IssueService();
 const subscribeOrigin = () => () => {};
@@ -124,10 +126,22 @@ function useTaskAction({ task, action, workspaceSlug, onClose, onDeleted }: Prop
     });
   const remove = () =>
     perform(async () => {
+      let alreadyDeleted = false;
       if (task.personal) await personalTaskService.remove(workspaceSlug, task.personal.id);
-      else await issueService.deleteIssue(workspaceSlug, task.project.project_id, task.project.id);
+      else
+        await issueService
+          .delete(`/api/workspaces/${workspaceSlug}/projects/${task.project.project_id}/issues/${task.project.id}/`)
+          .catch((cause: unknown) => {
+            // Deleting a parent removes its sub-tasks in the background, so a 404 means the task is already gone.
+            if (!isAxiosError(cause) || cause.response?.status !== 404) throw cause;
+            alreadyDeleted = true;
+          });
       onDeleted();
-      setToast({ type: "success", title: "Task deleted", message: `"${task.name}" was deleted.` });
+      setToast({
+        type: "success",
+        title: "Task deleted",
+        message: alreadyDeleted ? `"${task.name}" was already deleted.` : `"${task.name}" was deleted.`,
+      });
       onClose();
     });
   const revoke = () =>
@@ -140,6 +154,18 @@ function useTaskAction({ task, action, workspaceSlug, onClose, onDeleted }: Prop
 }
 
 export function ActivityTaskActionDialog(props: Props) {
+  if (props.action === "share" && props.task.project)
+    return (
+      <ActivityProjectTaskShareDialog
+        task={props.task.project}
+        workspaceSlug={props.workspaceSlug}
+        onClose={props.onClose}
+      />
+    );
+  return <TaskActionConfirmation {...props} />;
+}
+
+function TaskActionConfirmation(props: Props) {
   const { task, onClose } = props;
   const { busy, error, pending, sharing, status, copyLink, remove, revoke } = useTaskAction(props);
   const description = actionDescription(sharing, Boolean(task.personal));

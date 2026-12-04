@@ -187,6 +187,8 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                 )
             results = list(
                 base_queryset.exclude(state__group="cancelled")
+                # Sub-tasks are soft-deleted asynchronously after their parent; hide them immediately.
+                .exclude(parent__deleted_at__isnull=False)
                 .filter(scheduled)
                 .annotate(
                     assignee_ids=ArrayAgg(

@@ -4,6 +4,8 @@
 
 from django.urls import path
 
+from plane.app.views.issue.sharing import IssueShareEndpoint, SharedIssueEndpoint
+
 from plane.app.views import (
     BulkCreateIssueLabelsEndpoint,
     BulkDeleteIssuesEndpoint,
@@ -34,6 +36,12 @@ from plane.app.views import (
 )
 
 urlpatterns = [
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/share/",
+        IssueShareEndpoint.as_view(),
+        name="issue-share",
+    ),
+    path("shared/project-tasks/<uuid:token>/", SharedIssueEndpoint.as_view(), name="shared-project-task"),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/list/",
         IssueListEndpoint.as_view(),

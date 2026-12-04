@@ -103,5 +103,6 @@ from .device import Device, DeviceSession
 
 from .sticky import Sticky
 from .personal_task import PersonalTask
+from .issue_public_share import IssuePublicShare
 
 from .description import Description, DescriptionVersion
