@@ -281,9 +281,11 @@ Re-enabling after revocation creates a different token. Deploy migration
 Private tasks show their owner only. Task schedules have dates, not times;
 the Time column displays the due/start date without inventing appointment times.
 The table scrolls within its card on small screens.
-The Activity filter dropdown includes Source (PMS), Project Name, and Account.
-Personal means private personal tasks; Company means project tasks. Project
-checkboxes filter project tasks only; personal tasks are controlled by Account.
+The Activity filter dropdown includes Sources (PMS, Clevdex), Organization
+(Personal and the workspace name), and Activity Types (Task, Meeting,
+Appointment, Other). Personal means private personal tasks; the workspace name
+means project tasks. Activity currently contains only PMS tasks, so Clevdex,
+Meeting, Appointment, and Other are reserved options that match nothing yet.
 Checkbox changes apply only after Apply; Reset selects all options in the draft.
 Clear filters restores all results immediately. Filters affect Today's Activity
 only, not the calendar, and reset when the page is left/reloaded.

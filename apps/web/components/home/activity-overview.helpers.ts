@@ -4,22 +4,38 @@ import type { TPersonalTask } from "@/services/personal-task.service";
 import type { TScheduledProjectTask } from "@/services/workspace-my-tasks.service";
 
 export type TCalendarView = "day" | "week" | "month";
-export type TActivityFilter = {
-  pms: boolean;
-  personal: boolean;
-  company: boolean;
-  excludedProjects: string[];
-};
+export const activityFilterGroups = {
+  sources: [
+    ["pms", "PMS"],
+    ["clevdex", "Clevdex"],
+  ],
+  types: [
+    ["task", "Task"],
+    ["meeting", "Meeting"],
+    ["appointment", "Appointment"],
+    ["other", "Other"],
+  ],
+} as const;
+type TActivityFilterKey =
+  | (typeof activityFilterGroups)[keyof typeof activityFilterGroups][number][0]
+  | "personal"
+  | "company";
+export type TActivityFilter = Record<TActivityFilterKey, boolean>;
 export const defaultActivityFilter: TActivityFilter = {
   pms: true,
+  clevdex: true,
   personal: true,
   company: true,
-  excludedProjects: [],
+  task: true,
+  meeting: true,
+  appointment: true,
+  other: true,
 };
+export const isActivityFilterActive = (filter: TActivityFilter) => Object.values(filter).includes(false);
+// Activity currently contains only PMS tasks; Clevdex and non-task types are reserved for future sources.
 export function matchesActivityFilter(task: TOverviewTask, filter: TActivityFilter) {
-  if (!filter.pms) return false;
-  if (task.personal) return filter.personal;
-  return filter.company && !filter.excludedProjects.includes(task.project.project_id);
+  if (!filter.pms || !filter.task) return false;
+  return task.personal ? filter.personal : filter.company;
 }
 export type TOverviewTask = {
   key: string;

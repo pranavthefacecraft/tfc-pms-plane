@@ -1,40 +1,53 @@
 import { useState } from "react";
 import { Filter } from "lucide-react";
-import sortBy from "lodash-es/sortBy";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
-import type { TOverviewTask, TActivityFilter } from "./activity-overview.helpers";
-import { defaultActivityFilter } from "./activity-overview.helpers";
+import type { TActivityFilter } from "./activity-overview.helpers";
+import { activityFilterGroups, defaultActivityFilter, isActivityFilterActive } from "./activity-overview.helpers";
 
-function FilterCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
+type TFilterKey = keyof TActivityFilter;
+
+function FilterSection({
+  title,
+  options,
+  draft,
+  onToggle,
+}: {
+  title: string;
+  options: readonly (readonly [TFilterKey, string])[];
+  draft: TActivityFilter;
+  onToggle: (key: TFilterKey) => void;
+}) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 py-1.5 text-12">
-      <input type="checkbox" className="size-3.5 accent-[#135DDD]" checked={checked} onChange={onChange} />
-      {label}
-    </label>
+    <fieldset className="flex flex-col">
+      <legend className="mb-1 text-12 font-semibold tracking-wide text-tertiary uppercase">{title}</legend>
+      {options.map(([key, label]) => (
+        <label key={key} className="flex cursor-pointer items-center gap-3 py-2 text-14 text-primary">
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 cursor-pointer rounded accent-[#135DDD]"
+            checked={draft[key]}
+            onChange={() => onToggle(key)}
+          />
+          <span className="truncate">{label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
 export function ActivityFilter({
-  tasks,
+  workspaceName,
   value,
   onApply,
 }: {
-  tasks: TOverviewTask[];
+  workspaceName: string;
   value: TActivityFilter;
   onApply: (value: TActivityFilter) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
-  const excludedProjects = new Set(draft.excludedProjects);
-  const projects = sortBy(
-    Array.from(
-      new Map(
-        tasks.flatMap((task) => (task.project ? [[task.project.project_id, task.project.project_name] as const] : []))
-      ).entries()
-    ),
-    ([, name]) => name.toLocaleLowerCase()
-  );
-  const active = !value.pms || !value.personal || !value.company || value.excludedProjects.length > 0;
+  const active = isActivityFilterActive(value);
+  const toggle = (key: TFilterKey) => setDraft((current) => ({ ...current, [key]: !current[key] }));
   return (
     <Popover
       open={open}
@@ -62,54 +75,30 @@ export function ActivityFilter({
         collisionPadding={12}
         aria-label="Filter Activity"
       >
-        <div className="flex max-h-[min(460px,70vh)] flex-col gap-3 overflow-y-auto">
-          <h3 className="text-13 font-semibold">Filter Activity</h3>
-          <fieldset>
-            <legend className="text-11 text-secondary uppercase">Source</legend>
-            <FilterCheckbox label="PMS" checked={draft.pms} onChange={() => setDraft({ ...draft, pms: !draft.pms })} />
-          </fieldset>
-          <fieldset>
-            <legend className="text-11 text-secondary uppercase">Project Name</legend>
-            {projects.length ? (
-              projects.map(([id, name]) => (
-                <FilterCheckbox
-                  key={id}
-                  label={name}
-                  checked={!excludedProjects.has(id)}
-                  onChange={() =>
-                    setDraft({
-                      ...draft,
-                      excludedProjects: excludedProjects.has(id)
-                        ? draft.excludedProjects.filter((item) => item !== id)
-                        : [...draft.excludedProjects, id],
-                    })
-                  }
-                />
-              ))
-            ) : (
-              <p className="py-2 text-12 text-secondary">No project tasks today.</p>
-            )}
-          </fieldset>
-          <fieldset>
-            <legend className="text-11 text-secondary uppercase">Account</legend>
-            <FilterCheckbox
-              label="Personal"
-              checked={draft.personal}
-              onChange={() => setDraft({ ...draft, personal: !draft.personal })}
-            />
-            <FilterCheckbox
-              label="Company"
-              checked={draft.company}
-              onChange={() => setDraft({ ...draft, company: !draft.company })}
-            />
-          </fieldset>
-          <div className="flex items-center justify-between border-t border-subtle pt-2">
-            <button type="button" className="text-12 underline" onClick={() => setDraft(defaultActivityFilter)}>
+        <div className="flex max-h-[min(560px,75vh)] flex-col gap-3 overflow-y-auto px-1 pt-2 pb-1">
+          <h3 className="text-16 font-semibold text-primary">Filter Activity</h3>
+          <FilterSection title="Sources" options={activityFilterGroups.sources} draft={draft} onToggle={toggle} />
+          <FilterSection
+            title="Organization"
+            options={[
+              ["personal", "Personal"],
+              ["company", workspaceName],
+            ]}
+            draft={draft}
+            onToggle={toggle}
+          />
+          <FilterSection title="Activity Types" options={activityFilterGroups.types} draft={draft} onToggle={toggle} />
+          <div className="mt-1 flex items-center justify-between border-t border-subtle pt-3">
+            <button
+              type="button"
+              className="text-14 text-primary underline underline-offset-2"
+              onClick={() => setDraft(defaultActivityFilter)}
+            >
               Reset
             </button>
             <button
               type="button"
-              className="rounded bg-[#135DDD] px-3 py-1 text-12 text-white"
+              className="rounded-md bg-[#135DDD] px-4 py-1.5 text-14 font-medium text-white hover:bg-[#0F4FBF]"
               onClick={() => {
                 onApply(draft);
                 setOpen(false);

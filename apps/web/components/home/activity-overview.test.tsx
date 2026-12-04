@@ -306,12 +306,12 @@ async function filterAction(label: string) {
   await act(() => target?.click());
 }
 
-it("applies account filters to Activity only and resets the draft without immediately changing results", async () => {
+it("applies organization filters to Activity only and resets the draft without immediately changing results", async () => {
   state.personal.mockResolvedValue([personal]);
   state.schedule.mockResolvedValue({ results: [project] });
   await render();
   await filterAction("Filter");
-  await toggleFilter("Company");
+  await toggleFilter("Team Space");
   expect(host.querySelector("table")?.textContent).toContain("Assigned task");
   await filterAction("Apply");
   expect(host.querySelector("table")?.textContent).not.toContain("Assigned task");
@@ -324,17 +324,33 @@ it("applies account filters to Activity only and resets the draft without immedi
   expect(host.querySelector("table")?.textContent).toContain("Assigned task");
 });
 
-it("supports source filtering, no-match recovery and real project names", async () => {
+it("matches the Asana-style filter groups and organization labels", async () => {
   state.personal.mockResolvedValue([personal]);
   state.schedule.mockResolvedValue({ results: [project] });
   await render();
   await filterAction("Filter");
-  await toggleFilter("Website Redesign");
+  const popup = document.querySelector('[aria-label="Filter Activity"]');
+  expect(Array.from(popup?.querySelectorAll("legend") ?? []).map((item) => item.textContent)).toEqual([
+    "Sources",
+    "Organization",
+    "Activity Types",
+  ]);
+  expect(Array.from(popup?.querySelectorAll("label") ?? []).map((item) => item.textContent)).toEqual([
+    "PMS",
+    "Clevdex",
+    "Personal",
+    "Team Space",
+    "Task",
+    "Meeting",
+    "Appointment",
+    "Other",
+  ]);
+  await toggleFilter("Clevdex");
+  await toggleFilter("Meeting");
   await filterAction("Apply");
-  expect(host.querySelector("table")?.textContent).not.toContain("Assigned task");
-  expect(host.querySelector("table")?.textContent).toContain("Private task");
+  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
   await filterAction("Filter (active)");
-  await toggleFilter("PMS");
+  await toggleFilter("Task");
   await filterAction("Apply");
   expect(host.textContent).toContain("No matching activity");
   expect(host.querySelector("table")).toBeNull();
@@ -342,19 +358,20 @@ it("supports source filtering, no-match recovery and real project names", async 
   expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
 });
 
-it("combines source, project and account selections without leaking other results", () => {
+it("combines source, organization and type selections without leaking other results", () => {
   const tasks = overviewTasks([personal], [project]);
   expect(
     tasks
       .filter((task) => matchesActivityFilter(task, { ...defaultActivityFilter, personal: false }))
       .map((task) => task.key)
   ).toEqual(["project-assigned"]);
+  expect(tasks.filter((task) => matchesActivityFilter(task, { ...defaultActivityFilter, pms: false }))).toEqual([]);
+  expect(tasks.filter((task) => matchesActivityFilter(task, { ...defaultActivityFilter, task: false }))).toEqual([]);
   expect(
     tasks.filter((task) =>
-      matchesActivityFilter(task, { ...defaultActivityFilter, personal: false, excludedProjects: ["project"] })
+      matchesActivityFilter(task, { ...defaultActivityFilter, clevdex: false, meeting: false, other: false })
     )
-  ).toEqual([]);
-  expect(tasks.filter((task) => matchesActivityFilter(task, { ...defaultActivityFilter, pms: false }))).toEqual([]);
+  ).toHaveLength(2);
 });
 
 it("discards unapplied changes when the filter is dismissed", async () => {

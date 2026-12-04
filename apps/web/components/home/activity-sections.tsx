@@ -258,7 +258,7 @@ export function TodayActivity({
         </h2>
         {!emptyActivityActions && (
           <div className="flex items-center gap-2">
-            <ActivityFilter tasks={tasks} value={filter} onApply={setFilter} />
+            <ActivityFilter workspaceName={workspaceName} value={filter} onApply={setFilter} />
             {tasks.length > 0 && (
               <TaskSortMenu
                 value={sort}
