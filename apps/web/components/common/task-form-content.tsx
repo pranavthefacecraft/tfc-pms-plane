@@ -10,7 +10,7 @@ export function TaskFormContent({
   children,
 }: {
   presentation?: TTaskFormPresentation;
-  size: "xs" | "md" | "lg";
+  size: "xs" | "sm" | "md" | "lg";
   children: ReactNode;
 }) {
   if (presentation === "dialog") return <DialogContent size={size}>{children}</DialogContent>;

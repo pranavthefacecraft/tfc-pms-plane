@@ -302,9 +302,13 @@ Today/previous/next navigation, and green PMS task cards with date labels.
 Today resets the displayed date and switches to Day view, showing only tasks
 scheduled for today in the user's timezone.
 Crowded week/month days show two cards and an expandable "+ more" control.
-The calendar's "+ New task" button opens the same task creation side panel;
-it is hidden for guests. Meeting/bookings and Clevdex schedule feeds are not
-connected, so their colors and appointment times are not fabricated.
+The calendar's "+ New schedule" button opens an Add Task dialog with basic and
+advanced details; it is hidden for guests. Personal schedules are private;
+workspace schedules require a project. Appointment and Other activity types
+and comments in the creation form are unavailable. Project tasks support
+dependencies, files, and subtasks; private tasks do not. Meeting/bookings and
+Clevdex schedule feeds are not connected, so their colors and appointment
+times are not fabricated.
 Explicit start/due dates are preserved, and all tasks remain available in My tasks. Task entries open the
 existing personal-task editor or project-task peek; Add task retains the option
 to create a personal task or a project task. Add task opens a full-height,

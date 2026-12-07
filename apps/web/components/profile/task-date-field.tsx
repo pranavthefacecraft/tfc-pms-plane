@@ -10,6 +10,7 @@ export function TaskDateField({
   max,
   disabled,
   onChange,
+  placeholder = "Choose date",
 }: {
   label: string;
   value: string | null;
@@ -17,6 +18,7 @@ export function TaskDateField({
   max?: string | null;
   disabled: boolean;
   onChange: (value: string | null) => void;
+  placeholder?: string;
 }) {
   const { data: profile } = useUserProfile();
   return (
@@ -29,7 +31,7 @@ export function TaskDateField({
         onChange={(date) => onChange(date ? (renderFormattedPayloadDate(date) ?? null) : null)}
         disabled={disabled}
         icon={<CalendarDays />}
-        placeholder="Choose date"
+        placeholder={placeholder}
         formatToken="dd MMM yyyy"
         weekStartsOn={profile?.start_of_the_week}
         clearable

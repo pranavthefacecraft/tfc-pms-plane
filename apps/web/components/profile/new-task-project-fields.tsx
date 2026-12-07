@@ -27,14 +27,16 @@ export function TaskProperty({ label, children }: { label: string; children: Rea
 export function PrivateProjectFields({
   disabled,
   onChooseProject,
+  workspaceSelected = false,
 }: {
   disabled: boolean;
   onChooseProject: () => void;
+  workspaceSelected?: boolean;
 }) {
   return (
     <>
       <TaskProperty label="Assigned to">
-        <span className="text-13">You (private task)</span>
+        {!workspaceSelected && <span className="text-13">You (private task)</span>}
         <button
           type="button"
           disabled={disabled}
@@ -100,31 +102,16 @@ export function NewTaskProjectFields({
   priorityField: ReactNode;
   trailingFields: ReactNode;
   issueId?: string;
-  schedule?: { projectPicker: ReactNode; advancedToggle: ReactNode; advanced: boolean; attachments: ReactNode };
+  schedule?: { projectPicker: ReactNode; advancedToggle: ReactNode; advanced: boolean };
 }) {
-  const { fetchProjectStates } = useProjectState();
-  const states = useSWR(["new-task-states", slug, draft.projectId], () => fetchProjectStates(slug, draft.projectId));
-  const fields = useSWR(["project-custom-fields", slug, draft.projectId], () =>
-    customFields.list(slug, draft.projectId)
-  );
-  const loading = !states.data || !fields.data;
-  const ready = !loading && !states.error && !fields.error;
+  const { states, fields, loading, ready, error, retry } = useNewTaskProjectData(slug, draft.projectId);
   return (
-    <ProjectFieldsContent
-      ready={ready}
-      onReady={onReady}
-      error={Boolean(states.error || fields.error)}
-      loading={loading}
-      retry={() => {
-        void states.mutate();
-        void fields.mutate();
-      }}
-    >
+    <ProjectFieldsContent ready={ready} onReady={onReady} error={error} loading={loading} retry={retry}>
       <TaskProperty label="Assigned to">
         <TaskAssigneeSelect slug={slug} draft={draft} onChange={onChange} disabled={disabled || !ready} />
       </TaskProperty>
       {scheduleFields}
-      {schedule?.projectPicker}
+      {schedule && !schedule.advanced && schedule.projectPicker}
       {schedule?.advancedToggle}
       {(!schedule || schedule.advanced) && (
         <>
@@ -150,7 +137,7 @@ export function NewTaskProjectFields({
             ready={ready}
             onChange={onChange}
           />
-          {schedule ? schedule.attachments : trailingFields}
+          {schedule ? schedule.projectPicker : trailingFields}
           <TaskDependencies
             slug={slug}
             draft={draft}
@@ -163,6 +150,24 @@ export function NewTaskProjectFields({
       )}
     </ProjectFieldsContent>
   );
+}
+
+function useNewTaskProjectData(slug: string, projectId: string) {
+  const { fetchProjectStates } = useProjectState();
+  const states = useSWR(["new-task-states", slug, projectId], () => fetchProjectStates(slug, projectId));
+  const fields = useSWR(["project-custom-fields", slug, projectId], () => customFields.list(slug, projectId));
+  const loading = !states.data || !fields.data;
+  return {
+    states,
+    fields,
+    loading,
+    ready: !loading && !states.error && !fields.error,
+    error: Boolean(states.error || fields.error),
+    retry: () => {
+      void states.mutate();
+      void fields.mutate();
+    },
+  };
 }
 
 function TaskDependencies({

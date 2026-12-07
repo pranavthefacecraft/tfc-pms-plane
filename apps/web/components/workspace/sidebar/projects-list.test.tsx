@@ -14,7 +14,6 @@ vi.mock("next/navigation", () => ({
   usePathname: () => mocks.pathname,
   useRouter: () => ({ push: vi.fn() }),
 }));
-vi.mock("@plane/blocks/emoji-icon-picker", () => ({ Logo: () => <svg data-project-icon /> }));
 vi.mock("@/hooks/use-app-router", () => ({ useAppRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/hooks/store/use-command-palette", () => ({
   useCommandPalette: () => ({
@@ -70,9 +69,9 @@ it.each([true, false])("keeps project icon links, current selection and project 
   expect(project?.getAttribute("href")).toBe("/team/projects/one/board/");
   expect(project?.hasAttribute("title")).toBe(false);
   expect(project?.textContent).toBe("");
-  expect(project?.querySelector("[data-project-icon]")).not.toBeNull();
+  expect(project?.querySelector('svg[viewBox="0 0 20 20"]')).not.toBeNull();
   expect(project?.firstElementChild?.classList.contains("bg-[#EAF2FF]")).toBe(true);
-  expect(host.querySelectorAll("[data-project-icon]")).toHaveLength(limited ? 1 : 2);
+  expect(host.querySelectorAll('svg[viewBox="0 0 20 20"]')).toHaveLength(limited ? 1 : 2);
 });
 
 it.each(["projects", "Project one"])("shows the %s tooltip on hover and keyboard focus", async (label) => {
@@ -139,4 +138,14 @@ it("opens Board from an expanded sidebar project row", async () => {
   );
   const link = host.querySelector('a[href="/team/projects/one/board"]');
   expect(link?.textContent).toContain("Project one");
+  const compact = document.createElement("div");
+  compact.innerHTML = renderToStaticMarkup(
+    <MemoryRouter>
+      <SidebarProjectsList compact />
+    </MemoryRouter>
+  );
+  const compactIcon = compact.querySelector('a[aria-label="Project one"] svg');
+  const expandedIcon = link?.querySelector('svg[viewBox="0 0 20 20"]');
+  expect(compactIcon?.outerHTML).toBe(expandedIcon?.outerHTML);
+  expect(compactIcon).not.toBeNull();
 });

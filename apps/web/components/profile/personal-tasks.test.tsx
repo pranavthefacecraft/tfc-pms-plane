@@ -38,6 +38,9 @@ vi.mock("@/hooks/store/user", () => ({
   useUserPermissions: () => ({ allowPermissions: () => state.authorized }),
 }));
 vi.mock("@/hooks/store/use-instance", () => ({ useInstance: () => ({ config: { is_smtp_configured: true } }) }));
+vi.mock("@/hooks/store/use-workspace", () => ({
+  useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Workspace" }) }),
+}));
 vi.mock("@/hooks/store/use-project", () => ({
   useProject: () => ({
     joinedProjectIds: state.projects,

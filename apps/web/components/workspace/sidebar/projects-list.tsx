@@ -11,7 +11,6 @@ import { observer } from "mobx-react";
 import { useParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import { Folder } from "lucide-react";
-import { Logo } from "@plane/blocks/emoji-icon-picker";
 import { Collapsible } from "@makeplane/propel/components/collapsible";
 import { AddOutline, MoreHorizontalOutline } from "@makeplane/propel/icons";
 // plane imports
@@ -37,6 +36,7 @@ import { useAppRouter } from "@/hooks/use-app-router";
 import type { TProject } from "@plane/types";
 // local imports
 import { SidebarProjectsListItem } from "./projects-list-item";
+import { SidebarProjectIcon } from "./sidebar-project-icon";
 
 export const SidebarProjectsList = observer(function SidebarProjectsList({ compact = false }: { compact?: boolean }) {
   // states
@@ -186,9 +186,7 @@ export const SidebarProjectsList = observer(function SidebarProjectsList({ compa
               <Link href={`/${workspaceSlug}/projects/${projectId}/board`} aria-label={project.name}>
                 <SidebarNavItem isActive={pathname.startsWith(`/${workspaceSlug}/projects/${projectId}/`)}>
                   <span className="flex w-full justify-center py-2">
-                    <span className="size-4">
-                      <Logo logo={project.logo_props} />
-                    </span>
+                    <SidebarProjectIcon />
                   </span>
                 </SidebarNavItem>
               </Link>
