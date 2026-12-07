@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
+import { Tooltip } from "@makeplane/propel/components/tooltip";
 // plane imports
 import type { IWorkspaceSidebarNavigationItem } from "@plane/constants";
 import { EUserPermissionsLevel } from "@plane/constants";
@@ -73,19 +74,21 @@ export const SidebarItemBase = observer(function SidebarItemBase({
   const label = item.key === "your_work" ? "My tasks" : t(isActivity ? "activity" : item.labelTranslationKey);
 
   return (
-    <Link href={itemHref} onClick={handleLinkClick} aria-label={label} title={label}>
-      <SidebarNavItem
-        isActive={isActive}
-        className={cn({
-          "hover:text-[#135DDD]": isActivity,
-        })}
-      >
-        <div className={compact ? "flex w-full justify-center py-2" : "flex items-center gap-1.5 py-[1px]"}>
-          {icon}
-          {!compact && <p className="text-13 leading-5 font-medium">{label}</p>}
-        </div>
-        {!compact && additionalRender?.(item.key, slug)}
-      </SidebarNavItem>
-    </Link>
+    <Tooltip label={label} disabled={!compact} side="right" showArrow positionMethod="fixed">
+      <Link href={itemHref} onClick={handleLinkClick} aria-label={label}>
+        <SidebarNavItem
+          isActive={isActive}
+          className={cn({
+            "hover:text-[#135DDD]": isActivity,
+          })}
+        >
+          <div className={compact ? "flex w-full justify-center py-2" : "flex items-center gap-1.5 py-[1px]"}>
+            {icon}
+            {!compact && <p className="text-13 leading-5 font-medium">{label}</p>}
+          </div>
+          {!compact && additionalRender?.(item.key, slug)}
+        </SidebarNavItem>
+      </Link>
+    </Tooltip>
   );
 });

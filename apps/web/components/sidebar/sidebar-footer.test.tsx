@@ -76,3 +76,11 @@ it("keeps help and sign-out available as labeled icons in compact mode", async (
   await act(() => logout?.click());
   expect(mocks.signOut).toHaveBeenCalledOnce();
 });
+
+it.each(["Help Center", "Logout Account"])("shows the compact %s tooltip on focus", async (label) => {
+  await act(() => root.render(<SidebarFooter compact />));
+  const trigger = host.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  await act(() => trigger?.focus());
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(label);
+  await act(() => trigger?.blur());
+});

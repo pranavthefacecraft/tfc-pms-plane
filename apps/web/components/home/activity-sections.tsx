@@ -12,8 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
-import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
-import type { TaskSortOrder } from "@/components/common/task-sort";
+import { sortTasks, SortMenu } from "@/components/common/task-sort";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
 import { dateKey, taskCalendarDate } from "./activity-overview.helpers";
 import { ActivityFilter } from "./activity-filter";
@@ -28,6 +27,14 @@ type TaskSectionProps = {
 };
 
 const panelClass = "rounded-xl border border-[#E2E6EF] bg-surface-1 dark:border-subtle";
+const activitySortOptions = [
+  { value: "default", label: "Default order" },
+  { value: "due-asc", label: "Due / time (earliest first)" },
+  { value: "due-desc", label: "Due / time (latest first)" },
+  { value: "name", label: "Activity name (A–Z)" },
+  { value: "organization", label: "Organisation (A–Z)" },
+] as const;
+type ActivitySortOrder = (typeof activitySortOptions)[number]["value"];
 type TaskActions = {
   onShareTask: (task: TOverviewTask) => void;
   onDeleteTask: (task: TOverviewTask) => void;
@@ -171,7 +178,7 @@ function ActivityTaskRow({
       </td>
       <td className="px-2 py-3 text-12 text-secondary">
         {source.target_date ? (
-          <span>
+          <span className={!task.completed && source.target_date < today ? "text-[#E5484D]" : undefined}>
             Due{" "}
             <time dateTime={source.target_date}>
               {source.target_date === today ? "today" : format(parseISO(source.target_date), "d MMM")}
@@ -239,17 +246,19 @@ export function TodayActivity({
     renderAssigneePicker: (task: TOverviewTask) => ReactNode;
   }) {
   const [filter, setFilter] = useState(defaultActivityFilter);
-  const [sort, setSort] = useState<TaskSortOrder>("default");
-  const visibleTasks = sortTasks(
-    tasks.filter((task) => matchesActivityFilter(task, filter)),
-    sort,
-    today,
-    (task) => ({
-      name: task.name,
-      due: (task.personal ?? task.project).target_date,
-      completed: task.completed,
-    })
-  );
+  const [sort, setSort] = useState<ActivitySortOrder>("default");
+  const filteredTasks = tasks.filter((task) => matchesActivityFilter(task, filter));
+  const visibleTasks =
+    sort === "organization"
+      ? // oxlint-disable-next-line unicorn/no-array-sort -- sort a fresh copy; the web target lacks toSorted.
+        filteredTasks.sort((a, b) =>
+          (a.personal ? "Personal" : workspaceName).localeCompare(b.personal ? "Personal" : workspaceName)
+        )
+      : sortTasks(filteredTasks, sort, today, (task) => ({
+          name: task.name,
+          due: (task.personal ?? task.project).target_date,
+          completed: task.completed,
+        }));
   return (
     <section aria-labelledby="todays-activity-title">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -259,13 +268,7 @@ export function TodayActivity({
         {!emptyActivityActions && (
           <div className="flex items-center gap-2">
             <ActivityFilter workspaceName={workspaceName} value={filter} onApply={setFilter} />
-            {tasks.length > 0 && (
-              <TaskSortMenu
-                value={sort}
-                onChange={setSort}
-                orders={["default", "due-asc", "due-desc", "expired", "name"]}
-              />
-            )}
+            {tasks.length > 0 && <SortMenu value={sort} onChange={setSort} options={activitySortOptions} compact />}
           </div>
         )}
       </div>

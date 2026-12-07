@@ -169,31 +169,30 @@ export const SidebarProjectsList = observer(function SidebarProjectsList({ compa
   if (compact) {
     return (
       <div className="flex flex-col gap-3 border-t border-subtle pt-3">
-        <Link href={`/${workspaceSlug}/projects`} aria-label={t("projects")} title={t("projects")}>
-          <SidebarNavItem isActive={pathname.replace(/\/$/, "") === `/${workspaceSlug}/projects`}>
-            <span className="flex w-full justify-center py-2">
-              <Folder className="size-4" />
-            </span>
-          </SidebarNavItem>
-        </Link>
+        <Tooltip label={t("projects")} side="right" showArrow positionMethod="fixed">
+          <Link href={`/${workspaceSlug}/projects`} aria-label={t("projects")}>
+            <SidebarNavItem isActive={pathname.replace(/\/$/, "") === `/${workspaceSlug}/projects`}>
+              <span className="flex w-full justify-center py-2">
+                <Folder className="size-4" />
+              </span>
+            </SidebarNavItem>
+          </Link>
+        </Tooltip>
         {displayedProjects.map((projectId) => {
           const project = getPartialProjectById(projectId);
           if (!project) return null;
           return (
-            <Link
-              key={projectId}
-              href={`/${workspaceSlug}/projects/${projectId}/board`}
-              aria-label={project.name}
-              title={project.name}
-            >
-              <SidebarNavItem isActive={pathname.startsWith(`/${workspaceSlug}/projects/${projectId}/`)}>
-                <span className="flex w-full justify-center py-2">
-                  <span className="size-4">
-                    <Logo logo={project.logo_props} />
+            <Tooltip key={projectId} label={project.name} side="right" showArrow positionMethod="fixed">
+              <Link href={`/${workspaceSlug}/projects/${projectId}/board`} aria-label={project.name}>
+                <SidebarNavItem isActive={pathname.startsWith(`/${workspaceSlug}/projects/${projectId}/`)}>
+                  <span className="flex w-full justify-center py-2">
+                    <span className="size-4">
+                      <Logo logo={project.logo_props} />
+                    </span>
                   </span>
-                </span>
-              </SidebarNavItem>
-            </Link>
+                </SidebarNavItem>
+              </Link>
+            </Tooltip>
           );
         })}
       </div>

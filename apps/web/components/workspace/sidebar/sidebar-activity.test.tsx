@@ -1,8 +1,12 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 import { WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS } from "@plane/constants";
 import { SidebarItemBase } from "./sidebar-item";
+import { PMSSettingsLink } from "./pms-settings-link";
+import { SidebarToolMenu } from "./sidebar-tool-menu";
 
 const route = vi.hoisted(() => ({ pathname: "/team/" }));
 
@@ -67,6 +71,105 @@ it.each(["home", "your-work"])("keeps %s accessible as an icon-only link", (key)
   expect(link?.textContent).toBe("");
   expect(link?.querySelector("svg")).not.toBeNull();
   expect(link?.getAttribute("aria-label")).toBe(key === "home" ? "Activity" : "My tasks");
-  expect(link?.getAttribute("title")).toBe(link?.getAttribute("aria-label"));
+  expect(link?.hasAttribute("title")).toBe(false);
   expect(link?.getAttribute("href")).toBe(key === "home" ? "/team/" : "/team/profile/user/");
+});
+
+it.each([
+  ["Activity", <SidebarItemBase key="home" compact item={WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS["home"]} />],
+  ["My tasks", <SidebarItemBase key="work" compact item={WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS["your-work"]} />],
+  ["PMS Settings", <PMSSettingsLink key="settings" compact />],
+])("shows the %s tooltip on keyboard focus in compact mode", async (label, item) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<MemoryRouter>{item}</MemoryRouter>));
+    const link = host.querySelector("a");
+    await act(() => link?.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(label);
+    await act(() => link?.blur());
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not show a tooltip when navigation is expanded", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        <MemoryRouter>
+          <SidebarItemBase item={WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS["home"]} />
+        </MemoryRouter>
+      )
+    );
+    await act(() => host.querySelector("a")?.focus());
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows the compact Activity tooltip on mouse hover", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        <MemoryRouter>
+          <SidebarItemBase compact item={WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS["home"]} />
+        </MemoryRouter>
+      )
+    );
+    const link = host.querySelector("a");
+    await act(() => {
+      link?.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+      link?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Activity");
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows the Tools tooltip on focus and dismisses it when the menu opens", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        <MemoryRouter>
+          <SidebarToolMenu compact />
+        </MemoryRouter>
+      )
+    );
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Tools"]');
+    await act(() => button?.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Tools");
+    await act(() => button?.click());
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(document.querySelector('nav[aria-label="Tools"]')?.textContent).toContain("Notepad");
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });

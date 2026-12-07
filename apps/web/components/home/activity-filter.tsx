@@ -60,12 +60,12 @@ export function ActivityFilter({
         render={
           <button
             type="button"
-            className={`flex items-center gap-1.5 rounded border px-3 py-1.5 text-12 ${active ? "border-[#135DDD] bg-[#EAF2FF] text-[#135DDD]" : "border-subtle"}`}
+            className={`inline-flex h-7 w-[76px] items-center justify-center gap-1 rounded-lg border px-3 text-12 ${active ? "border-[#135DDD] bg-[#EAF2FF] text-[#135DDD]" : "border-subtle"}`}
           />
         }
       >
-        <Filter className="size-3.5" aria-hidden="true" />
-        {active ? "Filter (active)" : "Filter"}
+        <Filter className="size-3.5 shrink-0" aria-hidden="true" />
+        Filter{active && <span className="sr-only"> (active)</span>}
       </PopoverTrigger>
       <PopoverContent
         variant="text"

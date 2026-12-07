@@ -135,7 +135,7 @@ const personal: TPersonalTask = {
   description: "",
   priority: "none",
   start_date: "2026-10-29",
-  target_date: "2026-10-31",
+  target_date: "2026-10-30",
   completed_at: null,
   stage: "todo",
   created_at: "2026-10-29T12:00:00Z",
@@ -307,6 +307,24 @@ async function filterAction(label: string) {
   await act(() => target?.click());
 }
 
+function sortOptions() {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+}
+
+async function selectActivitySort(label: string, expected: string[]) {
+  const option = sortOptions().find((item) => item.textContent?.trim() === label);
+  expect(option).toBeDefined();
+  await act(() => option?.click());
+  const rows = Array.from(host.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+  expect(rows.map((row) => row.cells[0].textContent)).toEqual(expected);
+  await filterAction("Sort");
+  expect(
+    sortOptions()
+      .find((item) => item.textContent?.trim() === label)
+      ?.getAttribute("aria-checked")
+  ).toBe("true");
+}
+
 it("applies organization filters to Activity only and resets the draft without immediately changing results", async () => {
   state.personal.mockResolvedValue([personal]);
   state.schedule.mockResolvedValue({ results: [project] });
@@ -323,6 +341,23 @@ it("applies organization filters to Activity only and resets the draft without i
   expect(host.querySelector("table")?.textContent).not.toContain("Assigned task");
   await filterAction("Apply");
   expect(host.querySelector("table")?.textContent).toContain("Assigned task");
+});
+
+it("uses the compact Overview dimensions for Filter and Sort, including an active filter", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  await render();
+  const filter = button("Filter")!;
+  const sort = button("Sort")!;
+  for (const control of [filter, sort]) {
+    for (const style of ["h-7", "w-[76px]", "gap-1", "rounded-lg", "border", "px-3"]) {
+      expect(control.classList.contains(style)).toBe(true);
+    }
+  }
+  await filterAction("Filter");
+  await toggleFilter("Personal");
+  await filterAction("Apply");
+  expect(button("Filter (active)")).toBe(filter);
+  expect(filter.querySelector(".sr-only")?.textContent).toBe(" (active)");
 });
 
 it("matches the Asana-style filter groups and organization labels", async () => {
@@ -438,9 +473,9 @@ it("shows overdue and today-created personal and project tasks on today's calend
   await render();
   const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
   expect(table.textContent).toContain("Overdue personal");
-  expect(table.textContent).toContain("New personal");
+  expect(table.textContent).not.toContain("New personal");
   expect(table.textContent).toContain("Created overdue");
-  expect(table.textContent).toContain("Created today");
+  expect(table.textContent).not.toContain("Created today");
   expect(table.textContent).not.toContain("Old completed");
   expect(table.textContent).not.toContain("Future task");
   const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
@@ -458,6 +493,42 @@ it("shows overdue and today-created personal and project tasks on today's calend
   );
   await act(() => button("Created overdue")?.click());
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "created" });
+});
+
+it("lists only tasks due today or overdue and colors unfinished overdue dates red", async () => {
+  state.currentTime = new Date("2026-10-29T23:30:00Z");
+  state.personal.mockResolvedValue([
+    { ...personal, id: "overdue", name: "Overdue personal", target_date: "2026-10-29" },
+    { ...personal, id: "today", name: "Due today", target_date: "2026-10-30" },
+    { ...personal, id: "future", name: "Due tomorrow", target_date: "2026-10-31" },
+    { ...personal, id: "undated", name: "No due date", start_date: "2026-10-30", target_date: null },
+    {
+      ...personal,
+      id: "completed",
+      name: "Completed today",
+      target_date: "2026-10-29",
+      completed_at: "2026-10-29T23:45:00Z",
+    },
+  ]);
+  state.activity.mockResolvedValue({
+    results: [{ ...project, id: "overdue", name: "Overdue project", target_date: "2026-10-28" }],
+  });
+  await render();
+  const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
+  const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+  const row = (name: string) => rows.find((item) => item.cells[0].textContent?.includes(name));
+  expect(rows).toHaveLength(4);
+  expect(row("Due tomorrow")).toBeUndefined();
+  expect(row("No due date")).toBeUndefined();
+  for (const name of ["Overdue personal", "Overdue project"]) {
+    expect(row(name)?.querySelector("time")?.parentElement?.classList.contains("text-[#E5484D]")).toBe(true);
+  }
+  expect(row("Due today")?.textContent).toContain("Due today");
+  expect(row("Due today")?.querySelector("time")?.parentElement?.classList.contains("text-[#E5484D]")).toBe(false);
+  expect(row("Completed today")?.querySelector("time")?.parentElement?.classList.contains("text-[#E5484D]")).toBe(
+    false
+  );
+  expect(host.querySelector('[aria-labelledby="activity-calendar-title"]')?.textContent).toContain("No due date");
 });
 
 it("shows overdue activity in an otherwise empty calendar and opens the task from today", async () => {
@@ -509,13 +580,12 @@ it("reports and retries an activity error when today's calendar is displayed", a
   expect(calendar.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("Assigned task");
 });
 
-it("shows a previously undated personal task created today in Activity and the calendar", async () => {
+it("keeps an undated task created today in the calendar but not the activity list", async () => {
   state.personal.mockResolvedValue([
     { ...personal, start_date: null, target_date: null, created_at: "2026-10-29T23:30:00Z" },
   ]);
   await render();
-  expect(host.querySelector("table")?.textContent).toContain("Private task");
-  expect(host.querySelector("table")?.textContent).toContain("No due date");
+  expect(host.querySelector("table")).toBeNull();
   expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("Private task");
   expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("No due date");
   await act(() => button("Private task")?.click());
@@ -639,9 +709,9 @@ it("reports a queued invitation without treating it as an immediate assignment",
   expect(state.fetchMembers).not.toHaveBeenCalled();
 });
 
-it("sorts activity by real due dates while keeping undated tasks last", async () => {
+it("offers the activity sort options and applies each order without including undated tasks", async () => {
   state.personal.mockResolvedValue([
-    personal,
+    { ...personal, target_date: "2026-10-29" },
     {
       ...personal,
       id: "undated",
@@ -654,17 +724,21 @@ it("sorts activity by real due dates while keeping undated tasks last", async ()
   state.schedule.mockResolvedValue({ results: [project] });
   await render();
   await filterAction("Sort");
-  const options = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
-  expect(options.some((item) => item.textContent?.includes("Last updated"))).toBe(false);
-  const latest = options.find((item) => item.textContent?.includes("Due date (latest first)"));
-  expect(latest).toBeDefined();
-  await act(() => latest?.click());
-  const rows = Array.from(host.querySelectorAll<HTMLTableRowElement>("tbody tr"));
-  expect(rows.map((row) => row.cells[0].textContent)).toEqual([
-    "Private taskPersonal task",
-    "Assigned taskTask · Website Redesign",
-    "UndatedPersonal task",
+  expect(sortOptions().map((item) => item.textContent?.trim())).toEqual([
+    "Default order",
+    "Due / time (earliest first)",
+    "Due / time (latest first)",
+    "Activity name (A–Z)",
+    "Organisation (A–Z)",
   ]);
+  expect(sortOptions()[0].getAttribute("aria-checked")).toBe("true");
+  const assignedFirst = ["Assigned taskTask · Website Redesign", "Private taskPersonal task"];
+  const personalFirst = [assignedFirst[1], assignedFirst[0]];
+  await selectActivitySort("Due / time (earliest first)", personalFirst);
+  await selectActivitySort("Due / time (latest first)", assignedFirst);
+  await selectActivitySort("Organisation (A–Z)", personalFirst);
+  await selectActivitySort("Activity name (A–Z)", assignedFirst);
+  await selectActivitySort("Default order", assignedFirst);
 });
 
 it("keeps the activity action menu functional and opens the original task detail panel", async () => {
@@ -821,7 +895,7 @@ it("collapses crowded calendar days with a working more/fewer control", async ()
 });
 
 it("handles spanning, undated and completed tasks using the user's timezone", () => {
-  const [task] = overviewTasks([personal], []);
+  const [task] = overviewTasks([{ ...personal, target_date: "2026-10-31" }], []);
   expect(taskOnDate(task, "2026-10-30")).toBe(true);
   expect(taskOnDate(task, "2026-11-01")).toBe(false);
   expect(taskCalendarDate(task)).toBe("2026-10-31");

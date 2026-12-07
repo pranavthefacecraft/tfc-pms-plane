@@ -89,6 +89,10 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   const days = calendarDays(calendarAnchor, view);
   const includesToday = days.some((day) => dateKey(day) === today);
   const data = useActivityTasks(workspaceSlug, user, canCreate, days, today);
+  const activityTasks = data.todayTasks.filter((task) => {
+    const due = (task.personal ?? task.project).target_date;
+    return due !== null && due <= today;
+  });
   const { personal, schedule, activity } = data;
   const calendarDisabled =
     data.todayTasks.length === 0 &&
@@ -98,7 +102,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
     !data.scheduleLoading &&
     !data.scheduleError;
   const showEmptyActivityActions =
-    canCreate && !data.activityLoading && !data.activityError && data.todayTasks.length === 0;
+    canCreate && !data.activityLoading && !data.activityError && activityTasks.length === 0;
   const { mutate: refreshSchedule } = schedule;
   const { mutate: refreshActivity } = activity;
   const wasPeekOpen = useRef(false);
@@ -122,7 +126,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         <h1 className="text-24 font-semibold">Overview</h1>
       </div>
       <TodayActivity
-        tasks={data.todayTasks}
+        tasks={activityTasks}
         today={today}
         workspaceName={workspaceName}
         renderAssigneePicker={(task) =>
@@ -201,7 +205,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
           )
         }
         assignees={Object.fromEntries(
-          data.todayTasks.map((task) => [
+          activityTasks.map((task) => [
             task.key,
             (task.personal ? [user.id] : task.project.assignee_ids).map((id) => {
               const person = id === user.id ? user : getUserDetails(id);

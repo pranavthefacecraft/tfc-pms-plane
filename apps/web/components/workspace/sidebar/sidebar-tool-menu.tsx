@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { Popover, PopoverTrigger } from "@makeplane/propel/components/popover";
+import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Grid2X2, NotebookTabs, SquarePen, Video } from "lucide-react";
 // components
@@ -50,23 +51,16 @@ export const SidebarToolMenu = observer(function SidebarToolMenu({ compact = fal
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label="Tools"
-            title={compact ? "Tools" : undefined}
-            className="w-full text-left outline-none"
-          />
-        }
-      >
-        <SidebarNavItem isActive={open || tools.some((tool) => tool.isActive)}>
-          <div className={compact ? "flex w-full justify-center py-2" : "flex items-center gap-1.5 py-[1px]"}>
-            <Grid2X2 className="size-4 flex-shrink-0" />
-            {!compact && <p className="text-13 leading-5 font-medium">Tools</p>}
-          </div>
-        </SidebarNavItem>
-      </PopoverTrigger>
+      <Tooltip label="Tools" disabled={!compact || open} side="right" showArrow positionMethod="fixed">
+        <PopoverTrigger render={<button type="button" aria-label="Tools" className="w-full text-left outline-none" />}>
+          <SidebarNavItem isActive={open || tools.some((tool) => tool.isActive)}>
+            <div className={compact ? "flex w-full justify-center py-2" : "flex items-center gap-1.5 py-[1px]"}>
+              <Grid2X2 className="size-4 flex-shrink-0" />
+              {!compact && <p className="text-13 leading-5 font-medium">Tools</p>}
+            </div>
+          </SidebarNavItem>
+        </PopoverTrigger>
+      </Tooltip>
       <BasePopover.Portal>
         <BasePopover.Positioner side="right" align="start" sideOffset={12} collisionPadding={16} className="z-30">
           <BasePopover.Popup className="w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-subtle bg-surface-1 p-4 shadow-overlay-200 outline-none">

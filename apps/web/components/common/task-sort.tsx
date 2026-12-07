@@ -48,23 +48,24 @@ export function sortTasks<T>(tasks: T[], order: TaskSortOrder, today: string, ge
   return sorted.map(({ item }) => item);
 }
 
-export function TaskSortMenu({
+export function SortMenu<T extends string>({
   value,
   onChange,
-  orders,
+  options,
+  compact = false,
 }: {
-  value: TaskSortOrder;
-  onChange: (value: TaskSortOrder) => void;
-  orders?: readonly TaskSortOrder[];
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly { value: T; label: string }[];
+  compact?: boolean;
 }) {
-  const options = orders ? SORT_OPTIONS.filter((option) => orders.includes(option.value)) : SORT_OPTIONS;
   return (
     <Menu>
       <MenuTrigger
         render={
           <button
             type="button"
-            className="inline-flex h-9 min-w-[92px] cursor-pointer items-center justify-center gap-2 rounded-md border border-subtle bg-white px-3 text-14 hover:bg-layer-1-hover dark:bg-surface-1"
+            className={`inline-flex cursor-pointer items-center justify-center border border-subtle bg-white px-3 hover:bg-layer-1-hover dark:bg-surface-1 ${compact ? "h-7 w-[76px] gap-1 rounded-lg text-12" : "h-9 min-w-[92px] gap-2 rounded-md text-14"}`}
           >
             <ListOrdered aria-hidden="true" className="size-3.5" />
             Sort
@@ -90,4 +91,8 @@ export function TaskSortMenu({
       </MenuContent>
     </Menu>
   );
+}
+
+export function TaskSortMenu({ value, onChange }: { value: TaskSortOrder; onChange: (value: TaskSortOrder) => void }) {
+  return <SortMenu value={value} onChange={onChange} options={SORT_OPTIONS} />;
 }

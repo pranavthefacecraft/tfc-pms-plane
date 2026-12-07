@@ -265,8 +265,9 @@ tasks have no attachments, so they contribute no files.
 Personal tasks are only editable by their owner. Existing assigned/created/subscribed/activity profile routes remain;
 the original self-profile Summary is available with `?view=summary`. Other users'
 profile pages retain their original layout.
-Today's Activity includes tasks scheduled today and tasks completed today in the
-user's timezone. Its task table shows the task and project name, blue assignee
+Today's Activity includes tasks due today and unfinished overdue tasks in the
+user's timezone, plus tasks due on or before today that were completed today.
+Overdue due dates appear in red. Its task table shows the task and project name, blue assignee
 initials, PMS source badge, scheduled date, and an actions menu. Task names,
 assignee-edit buttons, and Edit use the existing task details/editor.
 The three-dot menu offers Edit, Share, and Delete. Delete asks for confirmation;
@@ -279,7 +280,7 @@ details or other tasks. Deleting or moving the task disables its public link.
 Re-enabling after revocation creates a different token. Deploy migration
 0135_personal_task_sharing before using these sharing endpoints.
 Private tasks show their owner only. Task schedules have dates, not times;
-the Time column displays the due/start date without inventing appointment times.
+the Time column displays the due date without inventing appointment times.
 The table scrolls within its card on small screens.
 The Activity filter dropdown includes Sources (PMS, Clevdex), Organization
 (Personal and the workspace name), and Activity Types (Task, Meeting,
@@ -289,12 +290,13 @@ Meeting, Appointment, and Other are reserved options that match nothing yet.
 Checkbox changes apply only after Apply; Reset selects all options in the draft.
 Clear filters restores all results immediately. Filters affect Today's Activity
 only, not the calendar, and reset when the page is left/reloaded.
+Activity sorting supports default order, earliest or latest due date, activity
+name, and the displayed organization name; it does not change the calendar.
 Calendar entries appear once, on their due date (or start date when no due date
-is set); multi-day tasks are not repeated across every day they span. Today's
-Activity still includes tasks whose start–due range covers today. New personal
+is set); multi-day tasks are not repeated across every day they span. New personal
 tasks with neither date set default to a due date of
 today in the user's timezone. Previously undated personal tasks appear on their
-creation day in Activity and the calendar without changing their saved dates.
+creation day in the calendar without changing their saved dates.
 User's Calendar uses segmented Day/Week/Month controls, a month/date heading,
 Today/previous/next navigation, and green PMS task cards with date labels.
 Today resets the displayed date and switches to Day view, showing only tasks
@@ -369,7 +371,8 @@ components, unread badge, and functionality remain available.
 Search, Inbox and profile remain available in a top bar
 over the main content instead of spanning the sidebar. When the sidebar is
 collapsed on desktop, the sidebar remains a 60px icon rail with labeled navigation,
-Tools, settings, project icons, help and logout. The compact rail displays the
+Tools, settings, project icons, help and logout. Hovering or focusing project
+icons reveals their names in tooltips. The compact rail displays the
 supplied Clevdex symbol at the top; its expand/collapse control stays on the sidebar
 edge, without a duplicate icon beside the desktop search box. Expanding
 restores its saved full width. Favorites and project management controls remain

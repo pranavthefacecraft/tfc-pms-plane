@@ -1,4 +1,6 @@
+import { act } from "react";
 import type { ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
@@ -66,11 +68,45 @@ it.each([true, false])("keeps project icon links, current selection and project 
   expect(allProjects?.getAttribute("href")).toBe("/team/projects/");
   expect(allProjects?.querySelector("svg")).not.toBeNull();
   expect(project?.getAttribute("href")).toBe("/team/projects/one/board/");
-  expect(project?.getAttribute("title")).toBe("Project one");
+  expect(project?.hasAttribute("title")).toBe(false);
   expect(project?.textContent).toBe("");
   expect(project?.querySelector("[data-project-icon]")).not.toBeNull();
   expect(project?.firstElementChild?.classList.contains("bg-[#EAF2FF]")).toBe(true);
   expect(host.querySelectorAll("[data-project-icon]")).toHaveLength(limited ? 1 : 2);
+});
+
+it.each(["projects", "Project one"])("shows the %s tooltip on hover and keyboard focus", async (label) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.limited = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        <MemoryRouter>
+          <SidebarProjectsList compact />
+        </MemoryRouter>
+      )
+    );
+    const link = host.querySelector<HTMLAnchorElement>(`a[aria-label="${label}"]`);
+    expect(link).not.toBeNull();
+    await act(() => {
+      link?.dispatchEvent(new MouseEvent("mouseenter"));
+      link?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(label);
+    await act(() => link?.dispatchEvent(new MouseEvent("mouseleave")));
+    await act(() => link?.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(label);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("matches expanded project and creation row gaps to the main menu", () => {
