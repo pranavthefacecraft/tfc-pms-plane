@@ -363,7 +363,7 @@ The bell has a rounded border and red unread dot. The top-bar profile trigger
 and search controls have 16px of top and bottom padding in the top bar.
 In light mode the top bar is white (`#FFFFFF`) with a 1px `#E2E6EF` bottom border.
 The profile trigger shows the user's first initial in white on blue instead of their photo; the
-profile menu and stored avatar remain unchanged.
+stored avatar remains unchanged.
 Tools sits directly below My tasks with a four-square grid icon. Clicking it opens a
 flyout to its right (Figma design) with **Notepad** (blue tile) and **Whiteboard**
 (yellow tile); choosing one opens it and closes the flyout. Tools stays highlighted
@@ -382,7 +382,7 @@ edge, without a duplicate icon beside the desktop search box. Expanding
 restores its saved full width. Favorites and project management controls remain
 in the expanded sidebar. Mobile keeps the existing hide/show overlay behavior,
 and the top bar retains an expand-sidebar button rather than the old workspace
-dropdown. Workspace switching remains in the profile menu. Notifications show the
+dropdown. Workspace switching is temporarily hidden from the profile menu. Notifications show the
 normal workspace sidebar alongside the inbox list, with the same collapse and
 resize behavior as other workspace pages. Settings and other layouts keep their existing top bar.
 The top-bar search opens a search-first dropdown with All, Tasks, Projects,
@@ -562,12 +562,16 @@ the updated app.
 
 ### PMS Settings
 
-The sidebar **PMS Settings** entry and the user-menu **Settings** action open
+The sidebar **PMS Settings** entry opens
 `/<workspace>/pms-settings/account` as a full page inside the normal app shell,
 not the profile popup. All six settings tabs have separate URLs
 and support direct links and browser history.
 
-The profile menu shows accounts on the left and profile actions on the right.
+The profile menu offers **View Profile**, **Set out of office**, **Add Organization**
+and **Manage Account**. An organization uses an existing workspace record, with
+its own workspace and projects; creating one opens it. Workspace creation can
+still be disabled by the instance administrator. The More menu and workspace
+switching are temporarily hidden.
 **Set out of office** saves an inclusive date range and optional message to the
 user's profile. The profile menu displays the status during that range, using
 the user's profile timezone. **Clear dates** removes it. This does not reassign
@@ -819,8 +823,8 @@ links are kept.
 ## Teammate invitations
 
 Project Settings uses the PMS-branded sidebar and the main-screen search,
-notification and profile header. Workspace switching remains available under the
-profile menu instead of the top-left workspace dropdown. Settings links, forms,
+notification and profile header. Workspace switching is temporarily hidden from
+the profile menu and top-left workspace dropdown. Settings links, forms,
 feature toggles and permissions are unchanged; the shared chrome applies across
 project settings, including General, Members, Cycles and Modules.
 The Project Settings back button returns to the current project's Overview.

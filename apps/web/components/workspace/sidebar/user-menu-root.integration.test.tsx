@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UserMenuRoot } from "./user-menu-root";
 
-const state = vi.hoisted(() => ({ push: vi.fn(), update: vi.fn() }));
+const state = vi.hoisted(() => ({ push: vi.fn(), update: vi.fn(), create: vi.fn() }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock("@/hooks/use-app-router", () => ({ useAppRouter: () => ({ push: state.push }) }));
 vi.mock("@plane/i18n", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@plane/blocks/toast", () => ({ setToast: vi.fn() }));
 vi.mock("@/hooks/store/user", () => ({
@@ -19,6 +20,7 @@ vi.mock("@/hooks/store/user", () => ({
 vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({
     currentWorkspace: { id: "team", slug: "team", name: "Team" },
+    createWorkspace: state.create,
     workspaces: {
       team: { id: "team", slug: "team", name: "Team" },
       other: { id: "other", slug: "other", name: "Other" },
@@ -52,7 +54,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("opens the redesigned menu and preserves workspace switching in More", async () => {
+it("opens the redesigned menu and organization dialog using the real menu components", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -67,20 +69,17 @@ it("opens the redesigned menu and preserves workspace switching in More", async 
     await act(() => host.querySelector<HTMLButtonElement>("button")!.click());
     expect(document.body.textContent).toContain("View Profile");
     expect(document.body.textContent).toContain("Add Organization");
-    expect(document.body.textContent).toContain("PMS Settings");
-    const more = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes("More")
+    expect(document.body.textContent).toContain("Manage Account");
+    expect(document.body.textContent).not.toContain("PMS Settings");
+    expect(document.body.textContent).not.toContain("More");
+    const add = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+      item.textContent?.includes("Add Organization")
     );
-    expect(more).toBeDefined();
-    await act(() => more!.click());
+    expect(add).toBeDefined();
+    await act(() => add!.click());
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    const other = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes("Other")
-    );
-    expect(other).toBeDefined();
-    await act(() => other!.click());
-    expect(state.update).toHaveBeenCalledWith({ last_workspace_id: "other" });
-    expect(state.push).toHaveBeenCalledWith("/other");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Add Organization");
+    expect(document.querySelector('input[id="organization-name"]')).not.toBeNull();
   } finally {
     await act(() => root.unmount());
     host.remove();

@@ -15,7 +15,6 @@ const user = vi.hoisted(() => ({
 }));
 const actions = vi.hoisted(() => ({
   push: vi.fn(),
-  settings: undefined as (() => void) | undefined,
   updateProfile: vi.fn(),
   creationDisabled: false,
   noWorkspace: false,
@@ -51,6 +50,13 @@ vi.mock("./out-of-office", () => ({
   OutOfOfficeStatus: () => null,
   OutOfOfficeDialog: () => <div role="dialog">Set out of office</div>,
 }));
+vi.mock("./add-organization-dialog", () => ({
+  AddOrganizationDialog: ({ onClose }: { onClose: () => void }) => (
+    <div role="dialog">
+      Add Organization <button onClick={onClose}>Cancel</button>
+    </div>
+  ),
+}));
 vi.mock("@makeplane/propel/components/menu", () => ({
   Menu: ({
     children,
@@ -72,7 +78,6 @@ vi.mock("@makeplane/propel/components/menu", () => ({
   MenuSubmenuContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   MenuContent: ({ children }: { children: ReactNode }) => <>{children}</>,
   MenuItem: ({ label, onClick, render }: { label: string; onClick: () => void; render?: ReactNode }) => {
-    if (label === "PMS Settings") actions.settings = onClick;
     return (
       <div>
         {render}
@@ -125,16 +130,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("opens the full PMS Settings page from the user menu", () => {
-  renderToStaticMarkup(
-    <MemoryRouter>
-      <UserMenuRoot />
-    </MemoryRouter>
-  );
-  actions.settings?.();
-  expect(actions.push).toHaveBeenCalledWith("/team/pms-settings/account");
-});
-
 it.each([
   ["Pranav", "Creative", "P"],
   ["", "Creative", "C"],
@@ -177,28 +172,42 @@ it.each([
   expect(host.querySelector("img")).toBeNull();
 });
 
-it("shows the profile design and keeps workspace actions in More", () => {
+it("shows the requested profile actions without the removed menu entries", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     <MemoryRouter>
       <UserMenuRoot showInitial />
     </MemoryRouter>
   );
-  const items = host.querySelectorAll('[aria-label="Workspaces"] [role="menuitem"]');
-  expect(items).toHaveLength(2);
-  expect(items[0]?.textContent).toBe("TTeam");
-  expect(items[0]?.getAttribute("aria-current")).toBe("page");
-  expect(items[1]?.textContent).toBe("PSPersonal Studio");
   expect(host.querySelector('a[href="/team/profile/user/"]')).not.toBeNull();
   expect(host.textContent).toContain("View Profile");
   expect(host.textContent).toContain("Add Organization");
-  expect(host.textContent).toContain("Account");
-  expect(host.textContent).toContain("PMS Settings");
-  expect(host.textContent).toContain("More");
+  expect(host.textContent).toContain("Manage Account");
+  expect(host.textContent).not.toContain("PMS Settings");
+  expect(host.textContent).not.toContain("More");
   expect(host.querySelector('a[href="/settings/profile/general/"]')).not.toBeNull();
-  expect(host.querySelector('a[href="/create-workspace/"]')).not.toBeNull();
-  expect(host.querySelector('a[href="/invitations/"]')).not.toBeNull();
-  expect(host.querySelector('a[href="/team/all-accounts-activity/"]')).not.toBeNull();
+});
+it("opens and closes the organization dialog", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        <MemoryRouter>
+          <UserMenuRoot showInitial />
+        </MemoryRouter>
+      )
+    );
+    await act(() =>
+      [...host.querySelectorAll("button")].find((button) => button.textContent === "Add Organization")!.click()
+    );
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Add Organization");
+    expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("false");
+    await act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+  }
 });
 it("opens out of office as a separate dialog after closing the profile menu", async () => {
   const host = document.createElement("div");
@@ -230,104 +239,6 @@ it("respects disabled workspace creation and falls back outside a workspace", ()
       <UserMenuRoot />
     </MemoryRouter>
   );
-  expect(host.querySelector('a[href="/create-workspace/"]')).toBeNull();
-  actions.settings?.();
-  expect(actions.push).toHaveBeenCalledWith("/settings/profile/general");
-});
-it("persists workspace selection before navigating and prevents concurrent switches", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  let complete!: (value: object) => void;
-  actions.updateProfile.mockReturnValueOnce(
-    new Promise((resolve) => {
-      complete = resolve;
-    })
-  );
-  try {
-    await act(() =>
-      root.render(
-        <MemoryRouter>
-          <UserMenuRoot showInitial />
-        </MemoryRouter>
-      )
-    );
-    await act(() =>
-      [...host.querySelectorAll("button")].find((button) => button.textContent === "Open profile menu")!.click()
-    );
-    await act(() =>
-      host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
-    );
-    expect(actions.updateProfile).toHaveBeenCalledWith({ last_workspace_id: "studio-id" });
-    expect(actions.push).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("Switching workspace...");
-    expect(
-      [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')].every(
-        (item) => item.disabled
-      )
-    ).toBe(true);
-    await act(() => complete({}));
-    expect(actions.push).toHaveBeenCalledWith("/studio");
-    expect(host.querySelector('[role="status"]')).toBeNull();
-    expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("false");
-  } finally {
-    await act(() => root.unmount());
-    host.remove();
-  }
-});
-it.each(["reject", "undefined"])(
-  "reports unsuccessful workspace selection (%s) without navigating",
-  async (failure) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    if (failure === "reject") actions.updateProfile.mockRejectedValueOnce(new Error("offline"));
-    else actions.updateProfile.mockResolvedValueOnce(undefined);
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    try {
-      await act(() =>
-        root.render(
-          <MemoryRouter>
-            <UserMenuRoot showInitial />
-          </MemoryRouter>
-        )
-      );
-      await act(() =>
-        [...host.querySelectorAll("button")].find((button) => button.textContent === "Open profile menu")!.click()
-      );
-      await act(() =>
-        host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
-      );
-      expect(actions.push).not.toHaveBeenCalled();
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not switch workspace");
-      expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("true");
-      await act(() =>
-        host.querySelectorAll<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')[1]!.click()
-      );
-      expect(actions.push).toHaveBeenCalledWith("/studio");
-      expect(host.querySelector('[role="alert"]')).toBeNull();
-      expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("false");
-    } finally {
-      await act(() => root.unmount());
-      host.remove();
-    }
-  }
-);
-it("does not rewrite workspace preference when choosing the current workspace", async () => {
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  try {
-    await act(() =>
-      root.render(
-        <MemoryRouter>
-          <UserMenuRoot showInitial />
-        </MemoryRouter>
-      )
-    );
-    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Workspaces"] [role="menuitem"]')!.click());
-    expect(actions.updateProfile).not.toHaveBeenCalled();
-    expect(actions.push).not.toHaveBeenCalled();
-  } finally {
-    await act(() => root.unmount());
-    host.remove();
-  }
+  expect(host.textContent).not.toContain("Add Organization");
+  expect(host.querySelector('a[href="/settings/profile/general/"]')).not.toBeNull();
 });
