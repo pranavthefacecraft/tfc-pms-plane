@@ -153,7 +153,7 @@ export const ProjectsBrowse = observer(function ProjectsBrowse({ workspaceSlug }
             <button
               type="button"
               onClick={() => setIsCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#135DDD] px-4 py-2 text-13 font-medium text-white hover:bg-[#0F4FC0]"
+              className="inline-flex h-(--control-height-md) items-center gap-1.5 rounded-full bg-[#135DDD] px-(--control-padding-x-md) py-0 text-13 font-medium text-white hover:bg-[#0F4FC0]"
             >
               <Plus className="size-4" />
               Create Project

@@ -438,6 +438,10 @@ the Projects page, the header collapses or expands the sidebar list as before. A
 including its header filters, is hidden from the page but still reachable at
 `/<workspace>/projects?view=cards`.
 
+The **Create Project** and project-toolbar **Add task** buttons (including List)
+use the same blue pill style, medium control height, and horizontal padding as
+**Add task** on My Tasks.
+
 The dashed **+** beside a joined project's collaborators opens **Invite
 Collaborators**. Type a teammate's name or email: picking a workspace member adds
 them to the project straight away (as Editor, or Admin for workspace admins), and an

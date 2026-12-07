@@ -18,12 +18,12 @@ import type { TProjectTaskListState } from "./use-project-task-list";
  */
 export type TCreateTarget = { sectionId?: string | null; targetDate?: string; parentId?: string };
 
-export function AddTaskButton({ onClick, outlined }: { onClick: () => void; outlined?: boolean }) {
+export function AddTaskButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-medium ${outlined ? "h-[38px] w-[116px] gap-2 border border-subtle bg-white text-14 text-primary hover:bg-layer-1-hover dark:bg-surface-1" : "h-8 gap-1.5 bg-[#135DDD] px-4 text-13 text-white hover:bg-[#0F4FC0]"}`}
+      className="inline-flex h-(--control-height-md) shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#135DDD] px-(--control-padding-x-md) py-0 text-13 font-medium text-white hover:bg-[#0F4FC0]"
     >
       <Plus className="size-4" />
       Add task
@@ -44,7 +44,7 @@ export function ProjectTasksToolbar({
   const isList = Boolean(sort);
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      {list.canEdit ? <AddTaskButton onClick={onAdd} outlined={isList} /> : <span />}
+      {list.canEdit ? <AddTaskButton onClick={onAdd} /> : <span />}
       <div className={`flex items-center ${isList ? "ml-auto flex-wrap justify-end gap-3" : "gap-2"}`}>
         <ProjectListFilters filters={list.filters} onApply={list.setFilters} spacious={isList} />
         {sort}
