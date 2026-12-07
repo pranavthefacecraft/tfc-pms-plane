@@ -25,9 +25,6 @@ vi.mock("swr", () => ({ default: () => ({}) }));
 vi.mock("@/hooks/store/notifications", () => ({
   useWorkspaceNotifications: () => ({ unreadNotificationsCount: counts, getUnreadNotificationsCount: vi.fn() }),
 }));
-vi.mock("@/hooks/use-navigation-preferences", () => ({
-  useAppRailPreferences: () => ({ preferences: { displayMode: "icon" } }),
-}));
 vi.mock("@/components/navigation", () => ({ TopNavPowerK: () => <input aria-label="Search" /> }));
 vi.mock("./create-menu", () => ({ TopNavCreateMenu: () => <button>Create</button> }));
 vi.mock("@/components/workspace/sidebar/user-menu-root", () => ({
@@ -56,7 +53,7 @@ it.each([0, 3])("retains hidden Create and shows the notification bell with unre
     </MemoryRouter>
   );
   const create = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Create");
-  expect(host.firstElementChild?.classList.contains("py-4")).toBe(true);
+  expect(host.firstElementChild?.classList.contains("p-[21.6px]")).toBe(true);
   expect(host.firstElementChild?.classList.contains("shrink-0")).toBe(true);
   expect(host.firstElementChild?.classList.contains("bg-[#ffffff]")).toBe(true);
   expect(host.firstElementChild?.classList.contains("border-b")).toBe(true);

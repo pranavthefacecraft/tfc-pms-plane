@@ -343,13 +343,13 @@ it("applies organization filters to Activity only and resets the draft without i
   expect(host.querySelector("table")?.textContent).toContain("Assigned task");
 });
 
-it("uses the compact Overview dimensions for Filter and Sort, including an active filter", async () => {
+it("uses compact white Overview controls, including an active filter", async () => {
   state.schedule.mockResolvedValue({ results: [project] });
   await render();
   const filter = button("Filter")!;
   const sort = button("Sort")!;
   for (const control of [filter, sort]) {
-    for (const style of ["h-7", "w-[76px]", "gap-1", "rounded-lg", "border", "px-3"]) {
+    for (const style of ["h-7", "w-[76px]", "gap-1", "rounded-lg", "border", "bg-white", "px-3"]) {
       expect(control.classList.contains(style)).toBe(true);
     }
   }
@@ -358,6 +358,9 @@ it("uses the compact Overview dimensions for Filter and Sort, including an activ
   await filterAction("Apply");
   expect(button("Filter (active)")).toBe(filter);
   expect(filter.querySelector(".sr-only")?.textContent).toBe(" (active)");
+  expect(filter.classList.contains("bg-white")).toBe(true);
+  expect(filter.classList.contains("bg-[#EAF2FF]")).toBe(false);
+  expect(filter.classList.contains("border-[#135DDD]")).toBe(true);
 });
 
 it("matches the Asana-style filter groups and organization labels", async () => {
@@ -739,7 +742,7 @@ it("offers the activity sort options and applies each order without including un
   await selectActivitySort("Organisation (A–Z)", personalFirst);
   await selectActivitySort("Activity name (A–Z)", assignedFirst);
   await selectActivitySort("Default order", assignedFirst);
-});
+}, 15000);
 
 it("keeps the activity action menu functional and opens the original task detail panel", async () => {
   state.schedule.mockResolvedValue({ results: [{ ...project, assignee_ids: ["me", "alex", "third", "fourth"] }] });

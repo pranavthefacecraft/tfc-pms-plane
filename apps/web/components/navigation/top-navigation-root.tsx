@@ -8,11 +8,9 @@
 import { observer } from "mobx-react";
 import { useParams, usePathname } from "next/navigation";
 import Link from "next/link";
-import { cn } from "@plane/utils";
 import { TopNavPowerK } from "@/components/navigation";
 import { UserMenuRoot } from "@/components/workspace/sidebar/user-menu-root";
 import { WorkspaceMenuRoot } from "@/components/workspace/sidebar/workspace-menu-root";
-import { useAppRailPreferences } from "@/hooks/use-navigation-preferences";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { Bell } from "lucide-react";
 import useSWR from "swr";
@@ -33,9 +31,6 @@ export const TopNavigationRoot = observer(function TopNavigationRoot({
 
   // store hooks
   const { unreadNotificationsCount, getUnreadNotificationsCount } = useWorkspaceNotifications();
-  const { preferences } = useAppRailPreferences();
-
-  const showLabel = preferences.displayMode === "icon_with_label";
 
   // Fetch notification count
   useSWR(
@@ -50,14 +45,7 @@ export const TopNavigationRoot = observer(function TopNavigationRoot({
     : unreadNotificationsCount.total_unread_notifications_count;
 
   return (
-    <div
-      className={cn(
-        "z-[27] flex min-h-10 w-full shrink-0 items-center gap-3 border-b border-[#E2E6EF] bg-[#ffffff] px-3.5 py-4 transition-all duration-300 dark:border-subtle dark:bg-surface-1",
-        {
-          "px-2": !showLabel,
-        }
-      )}
-    >
+    <div className="z-[27] flex min-h-10 w-full shrink-0 items-center gap-3 border-b border-[#E2E6EF] bg-[#ffffff] p-[21.6px] transition-all duration-300 dark:border-subtle dark:bg-surface-1">
       {showSidebarToggle && (
         <div className="md:hidden">
           <AppSidebarToggleButton />

@@ -60,7 +60,7 @@ export function ActivityFilter({
         render={
           <button
             type="button"
-            className={`inline-flex h-7 w-[76px] items-center justify-center gap-1 rounded-lg border px-3 text-12 ${active ? "border-[#135DDD] bg-[#EAF2FF] text-[#135DDD]" : "border-subtle"}`}
+            className={`inline-flex h-7 w-[76px] items-center justify-center gap-1 rounded-lg border bg-white px-3 text-12 dark:bg-surface-1 ${active ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
           />
         }
       >
