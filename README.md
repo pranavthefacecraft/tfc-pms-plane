@@ -85,6 +85,11 @@ it explains that password-reset emails are unavailable.
 Login and sign-up use a centered logo above a narrow white card with rounded corners and a soft shadow,
 left-aligned heading and supporting text, and an account-switch link below.
 Password-recovery pages retain their existing header layout.
+Password sign-up collects Full Name, Email and Password on one screen, with required
+terms agreement and the existing password-strength and CSRF checks. The name is
+saved to the new user's first/last-name fields. Configured OAuth providers appear
+below the form; Microsoft is disabled until backend support is added. Instances
+without password authentication keep the existing magic-code/OAuth flow.
 God Mode sign-in uses the same centered Clevdex logo, light background, rounded
 white card, and blue pill-shaped button. Its email/password admin sign-in,
 CSRF handling, error messages, and instance setup flow are unchanged.

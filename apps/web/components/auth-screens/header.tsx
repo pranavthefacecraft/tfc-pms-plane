@@ -14,13 +14,13 @@ import { useInstance } from "@/hooks/store/use-instance";
 
 const authContentMap = {
   [EAuthModes.SIGN_IN]: {
-    pageTitle: "Sign up",
+    pageTitle: "Sign in",
     text: "auth.common.new_to_plane",
     linkText: "Sign up",
     linkHref: "/sign-up",
   },
   [EAuthModes.SIGN_UP]: {
-    pageTitle: "Sign in",
+    pageTitle: "Sign up",
     text: "auth.common.already_have_an_account",
     linkText: "Sign in",
     linkHref: "/sign-in",
@@ -44,7 +44,8 @@ export const AuthHeader = observer(function AuthHeader({ type, centered = false 
       centered={centered}
       pageTitle={t(authContentMap[type].pageTitle)}
       additionalAction={
-        enableSignUpConfig && (
+        enableSignUpConfig &&
+        !(centered && type === EAuthModes.SIGN_UP && config?.is_email_password_enabled) && (
           <div
             className={
               centered

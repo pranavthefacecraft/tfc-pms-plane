@@ -24,12 +24,14 @@ class EmailProvider(CredentialAdapter):
         self.code = code
         self.is_signup = is_signup
 
-        (ENABLE_EMAIL_PASSWORD,) = get_configuration_value([
-            {
-                "key": "ENABLE_EMAIL_PASSWORD",
-                "default": os.environ.get("ENABLE_EMAIL_PASSWORD"),
-            }
-        ])
+        (ENABLE_EMAIL_PASSWORD,) = get_configuration_value(
+            [
+                {
+                    "key": "ENABLE_EMAIL_PASSWORD",
+                    "default": os.environ.get("ENABLE_EMAIL_PASSWORD"),
+                }
+            ]
+        )
 
         if ENABLE_EMAIL_PASSWORD == "0":
             raise AuthenticationException(
@@ -39,6 +41,14 @@ class EmailProvider(CredentialAdapter):
 
     def set_user_data(self):
         if self.is_signup:
+            full_name = self.request.POST.get("full_name", "").strip()
+            if len(full_name) > 50:
+                raise AuthenticationException(
+                    error_message="AUTHENTICATION_FAILED_SIGN_UP",
+                    error_code=AUTHENTICATION_ERROR_CODES["AUTHENTICATION_FAILED_SIGN_UP"],
+                    payload={"email": self.key},
+                )
+            name_parts = full_name.split(maxsplit=1)
             # Check if the user already exists
             if User.objects.filter(email=self.key).exists():
                 self.logger.warning("User already exists")
@@ -47,16 +57,18 @@ class EmailProvider(CredentialAdapter):
                     error_code=AUTHENTICATION_ERROR_CODES["USER_ALREADY_EXIST"],
                 )
 
-            super().set_user_data({
-                "email": self.key,
-                "user": {
-                    "avatar": "",
-                    "first_name": "",
-                    "last_name": "",
-                    "provider_id": "",
-                    "is_password_autoset": False,
-                },
-            })
+            super().set_user_data(
+                {
+                    "email": self.key,
+                    "user": {
+                        "avatar": "",
+                        "first_name": name_parts[0] if name_parts else "",
+                        "last_name": name_parts[1] if len(name_parts) > 1 else "",
+                        "provider_id": "",
+                        "is_password_autoset": False,
+                    },
+                }
+            )
             return
         else:
             user = User.objects.filter(email=self.key).first()
@@ -83,14 +95,16 @@ class EmailProvider(CredentialAdapter):
                     payload={"email": self.key},
                 )
 
-            super().set_user_data({
-                "email": self.key,
-                "user": {
-                    "avatar": "",
-                    "first_name": "",
-                    "last_name": "",
-                    "provider_id": "",
-                    "is_password_autoset": False,
-                },
-            })
+            super().set_user_data(
+                {
+                    "email": self.key,
+                    "user": {
+                        "avatar": "",
+                        "first_name": "",
+                        "last_name": "",
+                        "provider_id": "",
+                        "is_password_autoset": False,
+                    },
+                }
+            )
             return

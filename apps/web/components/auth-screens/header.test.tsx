@@ -34,7 +34,7 @@ vi.mock("@/components/core/page-title", () => ({
   PageHead: ({ title }: { title: string }) => <span data-testid="page-title">{title}</span>,
 }));
 vi.mock("@/hooks/store/use-instance", () => ({
-  useInstance: () => ({ config: { enable_signup: true } }),
+  useInstance: () => ({ config: { enable_signup: true, is_email_password_enabled: true } }),
 }));
 
 let host: HTMLDivElement;
@@ -127,7 +127,7 @@ it.each([EAuthModes.SIGN_IN, EAuthModes.SIGN_UP])(
     expect(host.querySelector(".max-w-\\[22\\.5rem\\]")).not.toBeNull();
     expect(host.querySelector('[data-testid="auth-form"]')?.getAttribute("data-mode")).toBe(type);
     expect(host.querySelector(".order-last a")?.getAttribute("href")).toBe(
-      type === EAuthModes.SIGN_IN ? "/sign-up/" : "/sign-in/"
+      type === EAuthModes.SIGN_IN ? "/sign-up/" : undefined
     );
   }
 );

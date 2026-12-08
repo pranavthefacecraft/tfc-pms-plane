@@ -27,6 +27,7 @@ import { useInstance } from "@/hooks/store/use-instance";
 import { TermsAndConditions } from "../terms-and-conditions";
 import { AuthHeader, AuthHeaderBase } from "./auth-header";
 import { AuthFormRoot } from "./form-root";
+import { SignUpForm } from "./sign-up";
 
 type TAuthRoot = {
   authMode: EAuthModes;
@@ -43,7 +44,7 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
   // props
   const { authMode: currentAuthMode } = props;
   // states
-  const [authMode, setAuthMode] = useState<EAuthModes | undefined>(undefined);
+  const [authMode, setAuthMode] = useState<EAuthModes>(currentAuthMode);
   const [authStep, setAuthStep] = useState<EAuthSteps>(EAuthSteps.EMAIL);
   const [email, setEmail] = useState(emailParam ? emailParam.toString() : "");
   const [errorInfo, setErrorInfo] = useState<TAuthErrorInfo | undefined>(undefined);
@@ -58,11 +59,7 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
   const noAuthMethodsAvailable = !isOAuthEnabled && !isEmailBasedAuthEnabled;
 
   useEffect(() => {
-    if (!authMode && currentAuthMode) setAuthMode(currentAuthMode);
-  }, [currentAuthMode, authMode]);
-
-  useEffect(() => {
-    if (error_code && authMode) {
+    if (error_code) {
       const errorhandler = authErrorHandler(error_code?.toString() as EAuthenticationErrorCodes);
       if (errorhandler) {
         // password error handler
@@ -103,8 +100,6 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
     }
   }, [error_code, authMode]);
 
-  if (!authMode) return <></>;
-
   if (noAuthMethodsAvailable) {
     return (
       <AuthContainer>
@@ -116,18 +111,27 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
     );
   }
 
+  if (authMode === EAuthModes.SIGN_UP && config?.is_email_password_enabled) {
+    return (
+      <AuthContainer>
+        <AuthErrorBanner
+          errorInfo={errorInfo}
+          showAll
+          onDismiss={() => setErrorInfo(undefined)}
+          dismissLabel={t("close")}
+        />
+        <SignUpForm
+          defaultEmail={email}
+          nextPath={searchParams.get("next_path") || undefined}
+          oAuthOptions={oAuthOptions}
+        />
+      </AuthContainer>
+    );
+  }
+
   return (
     <AuthContainer>
-      {errorInfo && errorInfo?.type === EErrorAlertType.BANNER_ALERT && (
-        <Banner
-          placement="inline"
-          variant="accent"
-          role="alert"
-          description={errorInfo.message}
-          dismissLabel={t("close")}
-          onDismiss={() => setErrorInfo(undefined)}
-        />
-      )}
+      <AuthErrorBanner errorInfo={errorInfo} onDismiss={() => setErrorInfo(undefined)} dismissLabel={t("close")} />
       <AuthHeader
         workspaceSlug={workspaceSlug?.toString() || undefined}
         invitationId={invitation_id?.toString() || undefined}
@@ -158,6 +162,30 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
     </AuthContainer>
   );
 });
+
+function AuthErrorBanner({
+  errorInfo,
+  showAll = false,
+  onDismiss,
+  dismissLabel,
+}: {
+  errorInfo?: TAuthErrorInfo;
+  showAll?: boolean;
+  onDismiss: () => void;
+  dismissLabel: string;
+}) {
+  if (!errorInfo || (!showAll && errorInfo.type !== EErrorAlertType.BANNER_ALERT)) return null;
+  return (
+    <Banner
+      placement="inline"
+      variant="accent"
+      role="alert"
+      description={errorInfo.message}
+      dismissLabel={dismissLabel}
+      onDismiss={onDismiss}
+    />
+  );
+}
 
 function AuthContainer({ children }: { children: React.ReactNode }) {
   return (
