@@ -7,12 +7,13 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { API_BASE_URL, E_PASSWORD_STRENGTH } from "@plane/constants";
+import { E_PASSWORD_STRENGTH } from "@plane/constants";
 import type { TOAuthOption } from "@plane/types";
 import { getPasswordStrength, validatePersonName } from "@plane/utils";
 import { PasswordStrengthIndicator } from "@plane/blocks/auth";
-import { AuthService } from "@/services/auth.service";
+import { AuthService, signupErrorMessage } from "@/services/auth.service";
 import { LegalPolicyLinks } from "../terms-and-conditions";
+import { VerifyEmail } from "./verify-email";
 
 const authService = new AuthService();
 
@@ -32,10 +33,35 @@ export function SignUpForm({
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [verifying, setVerifying] = useState(false);
   const pending = useRef(false);
   const nameValidation = validatePersonName(fullName.trim());
   const inputClass =
     "h-10 w-full rounded-md border border-subtle bg-surface-1 px-3 text-14 text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
+
+  if (verifying) {
+    return (
+      <VerifyEmail
+        email={email}
+        onChangeEmail={() => {
+          setVerifying(false);
+          setError("");
+        }}
+        onResend={() => authService.sendSignupCode(email)}
+        onVerify={async (code) => {
+          const response = await authService.verifySignup({
+            email,
+            full_name: fullName,
+            password,
+            code,
+            accepted_terms: acceptedTerms,
+            next_path: nextPath,
+          });
+          window.location.assign(response.redirect_url);
+        }}
+      />
+    );
+  }
 
   return (
     <>
@@ -45,8 +71,6 @@ export function SignUpForm({
       </div>
       <form
         className="space-y-4"
-        method="POST"
-        action={`${API_BASE_URL}/auth/sign-up/`}
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending.current || !acceptedTerms || nameValidation !== true) return;
@@ -54,27 +78,21 @@ export function SignUpForm({
             setError("Please choose a stronger password.");
             return;
           }
-          const form = event.currentTarget;
           pending.current = true;
           setBusy(true);
           setError("");
           try {
-            const token = await authService.requestCSRFToken();
-            if (!token.csrf_token) throw new Error("CSRF token was not returned.");
-            const csrf = form.elements.namedItem("csrfmiddlewaretoken");
-            if (!(csrf instanceof HTMLInputElement)) throw new Error("CSRF input is missing.");
-            csrf.value = token.csrf_token;
-            HTMLFormElement.prototype.submit.call(form);
+            await authService.sendSignupCode(email);
+            setVerifying(true);
           } catch (cause) {
-            console.error("Sign-up submission failed", cause);
-            setError("Could not create your account. Please try again.");
+            console.error("Could not send signup verification code");
+            setError(signupErrorMessage(cause));
+          } finally {
             pending.current = false;
             setBusy(false);
           }
         }}
       >
-        <input type="hidden" name="csrfmiddlewaretoken" />
-        {nextPath && <input type="hidden" name="next_path" value={nextPath} />}
         <label className="block space-y-1.5 text-13 text-primary">
           <span>Full Name</span>
           <input

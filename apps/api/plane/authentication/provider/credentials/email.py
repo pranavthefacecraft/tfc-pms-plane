@@ -18,11 +18,12 @@ from plane.license.utils.instance_value import get_configuration_value
 class EmailProvider(CredentialAdapter):
     provider = "email"
 
-    def __init__(self, request, key=None, code=None, is_signup=False, callback=None):
+    def __init__(self, request, key=None, code=None, is_signup=False, callback=None, full_name=None):
         super().__init__(request=request, provider=self.provider, callback=callback)
         self.key = key
         self.code = code
         self.is_signup = is_signup
+        self.full_name = full_name
 
         (ENABLE_EMAIL_PASSWORD,) = get_configuration_value(
             [
@@ -41,7 +42,9 @@ class EmailProvider(CredentialAdapter):
 
     def set_user_data(self):
         if self.is_signup:
-            full_name = self.request.POST.get("full_name", "").strip()
+            full_name = (
+                self.full_name if self.full_name is not None else self.request.POST.get("full_name", "")
+            ).strip()
             if len(full_name) > 50:
                 raise AuthenticationException(
                     error_message="AUTHENTICATION_FAILED_SIGN_UP",

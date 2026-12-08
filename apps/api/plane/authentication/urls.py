@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 from django.urls import path
+from .views.app.signup_verification import SignupCodeEndpoint, SignupVerifyEndpoint
 
 from .views import (
     CSRFTokenEndpoint,
@@ -50,6 +51,8 @@ urlpatterns = [
     # credentials
     path("sign-in/", SignInAuthEndpoint.as_view(), name="sign-in"),
     path("sign-up/", SignUpAuthEndpoint.as_view(), name="sign-up"),
+    path("sign-up/code/", SignupCodeEndpoint.as_view(), name="signup-code"),
+    path("sign-up/verify/", SignupVerifyEndpoint.as_view(), name="signup-verify"),
     path("spaces/sign-in/", SignInAuthSpaceEndpoint.as_view(), name="space-sign-in"),
     path("spaces/sign-up/", SignUpAuthSpaceEndpoint.as_view(), name="space-sign-up"),
     # signout

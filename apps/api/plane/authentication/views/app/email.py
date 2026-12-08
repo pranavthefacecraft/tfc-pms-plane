@@ -22,6 +22,7 @@ from plane.authentication.adapter.error import (
     AUTHENTICATION_ERROR_CODES,
 )
 from plane.utils.path_validator import get_safe_redirect_url
+from .signup_verification import create_verified_signup
 
 
 class SignInAuthEndpoint(View):
@@ -212,14 +213,13 @@ class SignUpAuthEndpoint(View):
             return HttpResponseRedirect(url)
 
         try:
-            provider = EmailProvider(
-                request=request,
-                key=email,
-                code=password,
-                is_signup=True,
-                callback=post_user_auth_workflow,
+            user = create_verified_signup(
+                request,
+                email,
+                password,
+                request.POST.get("full_name", ""),
+                request.POST.get("code", "").strip(),
             )
-            user = provider.authenticate()
             # Login the user and record his device info
             user_login(request=request, user=user, is_app=True)
             # Get the redirection path

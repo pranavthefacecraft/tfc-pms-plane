@@ -90,6 +90,15 @@ terms agreement and the existing password-strength and CSRF checks. The name is
 saved to the new user's first/last-name fields. Configured OAuth providers appear
 below the form; Microsoft is disabled until backend support is added. Instances
 without password authentication keep the existing magic-code/OAuth flow.
+Password sign-up sends a six-digit email code before creating the account. The
+verification screen supports paste, Resend Code and Change Email. Codes expire
+after 10 minutes, allow five incorrect attempts, and are consumed atomically;
+resends have a 60-second cooldown and a three-per-hour limit. SMTP must be
+configured; failures leave the draft intact and create no account. Passwords
+remain only in the form's memory until verification, never in browser storage.
+The password sign-up backend also requires a valid code, so direct form posts
+cannot bypass verification. OAuth and magic-code signup keep their existing
+provider-based verification.
 God Mode sign-in uses the same centered Clevdex logo, light background, rounded
 white card, and blue pill-shaped button. Its email/password admin sign-in,
 CSRF handling, error messages, and instance setup flow are unchanged.

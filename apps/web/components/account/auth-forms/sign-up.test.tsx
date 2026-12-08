@@ -4,10 +4,12 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { SignUpForm } from "./sign-up";
 
-const mocks = vi.hoisted(() => ({ csrf: vi.fn(), oauth: vi.fn() }));
-vi.mock("@/services/auth.service", () => ({
+const mocks = vi.hoisted(() => ({ send: vi.fn(), verify: vi.fn(), oauth: vi.fn() }));
+vi.mock("@/services/auth.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/auth.service")>()),
   AuthService: class {
-    requestCSRFToken = mocks.csrf;
+    sendSignupCode = mocks.send;
+    verifySignup = mocks.verify;
   },
 }));
 vi.mock("@plane/blocks/auth", () => ({ PasswordStrengthIndicator: () => <p>Use a stronger password</p> }));
@@ -16,7 +18,8 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
-  mocks.csrf.mockResolvedValue({ csrf_token: "token" });
+  mocks.send.mockResolvedValue({ resend_after: 60, expires_in: 600 });
+  mocks.verify.mockRejectedValue({ error_code: 5092 });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -79,33 +82,44 @@ it("requires terms and a strong password before submitting", async () => {
   await ready("weak");
   await submit();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("stronger password");
-  expect(mocks.csrf).not.toHaveBeenCalled();
+  expect(mocks.send).not.toHaveBeenCalled();
 });
-it("submits all fields with CSRF and the original next path", async () => {
-  const nativeSubmit = vi
-    .spyOn(HTMLFormElement.prototype, "submit")
-    .mockImplementation(function (this: HTMLFormElement) {
-      const data = new FormData(this);
-      expect(data.get("full_name")).toBe("Jane Doe");
-      expect(data.get("email")).toBe("jane@example.com");
-      expect(data.get("password")).toBe("A-long-Password9!");
-      expect(data.get("csrfmiddlewaretoken")).toBe("token");
-      expect(data.get("next_path")).toBe("/invitation");
-      expect(data.get("accepted_terms")).toBe("true");
-    });
+it("sends a code before creating the account and retains the draft when changing email", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
   await ready();
   await submit();
-  expect(nativeSubmit).toHaveBeenCalledOnce();
+  expect(mocks.send).toHaveBeenCalledWith("jane@example.com");
+  expect(mocks.verify).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Verify Your Email");
+  const first = host.querySelector<HTMLInputElement>('[aria-label="Code digit 1"]')!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(first, "123456");
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await submit();
+  expect(mocks.verify).toHaveBeenCalledWith({
+    full_name: "Jane Doe",
+    email: "jane@example.com",
+    password: "A-long-Password9!",
+    code: "123456",
+    accepted_terms: true,
+    next_path: "/invitation",
+  });
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Incorrect code");
+  await act(() =>
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Change Email")!.click()
+  );
+  expect(host.querySelector<HTMLInputElement>('[name="full_name"]')?.value).toBe("Jane Doe");
+  expect(host.querySelector<HTMLInputElement>('[name="password"]')?.value).toBe("A-long-Password9!");
 });
-it("retains the draft and allows retry when CSRF fails", async () => {
+it("retains the draft and allows retry when sending fails", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const nativeSubmit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
-  mocks.csrf.mockRejectedValueOnce(new Error("Offline"));
+  mocks.send.mockRejectedValueOnce(new Error("Offline"));
   await ready();
   await submit();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Please try again");
   expect(host.querySelector<HTMLInputElement>('[name="full_name"]')?.value).toBe("Jane Doe");
-  expect(nativeSubmit).not.toHaveBeenCalled();
+  expect(mocks.verify).not.toHaveBeenCalled();
   await submit();
-  expect(nativeSubmit).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("Verify Your Email");
 });
