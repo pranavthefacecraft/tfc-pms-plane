@@ -215,8 +215,9 @@ content spacing is unchanged.
 The supplied PMS by Clevdex SVG logo sits above the workspace switcher in the
 project sidebar, with a white backing to preserve its colors in either theme.
 On desktop, the sidebar expand/collapse control sits midway down its right edge
-and remains accessible beside the collapsed icon rail. On mobile, the control
-stays beside the logo.
+and remains accessible beside the collapsed icon rail. It appears on hover or
+keyboard focus, including when a mouse is used in browser touch/device emulation;
+it stays hidden when neither is active. On mobile, the control stays beside the logo.
 Help Center and Logout Account are pinned below the scrollable sidebar navigation.
 Help Center opens https://docs.plane.so/ in a new tab; Logout Account uses the
 existing sign-out flow and displays an error notification if sign-out fails.

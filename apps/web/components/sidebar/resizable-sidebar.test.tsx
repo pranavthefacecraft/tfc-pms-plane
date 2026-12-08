@@ -119,22 +119,27 @@ it("does not reserve desktop rail space or mount icon navigation on mobile", asy
   expect(host.querySelector('button[aria-controls="main-sidebar"]')).toBeNull();
 });
 
-it("collapses and expands from the desktop edge control without losing the saved width", async () => {
-  vi.spyOn(window, "innerWidth", "get").mockReturnValue(1200);
-  await act(() => root.render(<Harness compact />));
-  const edge = () => host.querySelector<HTMLButtonElement>('button[aria-controls="main-sidebar"]')!;
-  expect(edge().getAttribute("aria-label")).toBe("aria_labels.projects_sidebar.collapse_sidebar");
-  expect(host.querySelector("#main-sidebar")?.classList.contains("group/sidebar-panel")).toBe(true);
-  expect(edge().classList.contains("h-[56px]")).toBe(true);
-  expect(edge().classList.contains("opacity-0")).toBe(true);
-  expect(edge().classList.contains("group-hover/sidebar-panel:opacity-100")).toBe(true);
-  expect(edge().classList.contains("focus-visible:opacity-100")).toBe(true);
-  expect(edge().querySelector(".lucide-chevron-left")).not.toBeNull();
-  await act(() => edge().click());
-  expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe("60px");
-  expect(edge().getAttribute("aria-label")).toBe("aria_labels.projects_sidebar.expand_sidebar");
-  expect(edge().querySelector(".lucide-chevron-right")).not.toBeNull();
-  await act(() => edge().click());
-  expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe("250px");
-  expect(edge().getAttribute("aria-expanded")).toBe("true");
-});
+it.each([1200, 1521])(
+  "collapses and expands from the desktop edge control at %ipx without losing the saved width",
+  async (viewportWidth) => {
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(viewportWidth);
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(791);
+    await act(() => root.render(<Harness compact />));
+    const edge = () => host.querySelector<HTMLButtonElement>('button[aria-controls="main-sidebar"]')!;
+    expect(edge().getAttribute("aria-label")).toBe("aria_labels.projects_sidebar.collapse_sidebar");
+    expect(host.querySelector("#main-sidebar")?.classList.contains("group/sidebar-panel")).toBe(true);
+    expect(edge().classList.contains("h-[56px]")).toBe(true);
+    expect(edge().classList.contains("opacity-0")).toBe(true);
+    expect(edge().classList.contains("group-[:hover]/sidebar-panel:opacity-100")).toBe(true);
+    expect(edge().classList.contains("group-[:hover]/sidebar-panel:pointer-events-auto")).toBe(true);
+    expect(edge().classList.contains("focus-visible:opacity-100")).toBe(true);
+    expect(edge().querySelector(".lucide-chevron-left")).not.toBeNull();
+    await act(() => edge().click());
+    expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe("60px");
+    expect(edge().getAttribute("aria-label")).toBe("aria_labels.projects_sidebar.expand_sidebar");
+    expect(edge().querySelector(".lucide-chevron-right")).not.toBeNull();
+    await act(() => edge().click());
+    expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe("250px");
+    expect(edge().getAttribute("aria-expanded")).toBe("true");
+  }
+);

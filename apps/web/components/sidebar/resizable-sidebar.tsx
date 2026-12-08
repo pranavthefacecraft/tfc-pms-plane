@@ -244,7 +244,7 @@ export function ResizableSidebar({
             aria-expanded={!isCollapsed}
             aria-controls="main-sidebar"
             onClick={toggleCollapsed}
-            className="pointer-events-none absolute top-1/2 -right-6 z-30 flex h-[56px] w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-[#C7DAFF] bg-[#EAF2FF] text-[#3A4D66] opacity-0 group-hover/sidebar-panel:pointer-events-auto group-hover/sidebar-panel:opacity-100 hover:bg-[#DCEAFF] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#135DDD] dark:border-subtle dark:bg-surface-2 dark:text-primary"
+            className="pointer-events-none absolute top-1/2 -right-6 z-30 flex h-[56px] w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-[#C7DAFF] bg-[#EAF2FF] text-[#3A4D66] opacity-0 group-[:hover]/sidebar-panel:pointer-events-auto group-[:hover]/sidebar-panel:opacity-100 hover:bg-[#DCEAFF] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#135DDD] dark:border-subtle dark:bg-surface-2 dark:text-primary"
           >
             {isCollapsed ? (
               <ChevronRight className="size-3" aria-hidden="true" />
