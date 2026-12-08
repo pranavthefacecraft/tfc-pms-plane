@@ -7,13 +7,14 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { E_PASSWORD_STRENGTH } from "@plane/constants";
+import { EAuthModes, E_PASSWORD_STRENGTH } from "@plane/constants";
 import type { TOAuthOption } from "@plane/types";
 import { getPasswordStrength, validatePersonName } from "@plane/utils";
 import { PasswordStrengthIndicator } from "@plane/blocks/auth";
 import { AuthService, signupErrorMessage } from "@/services/auth.service";
 import { LegalPolicyLinks } from "../terms-and-conditions";
 import { VerifyEmail } from "./verify-email";
+import { AuthProviderOptions } from "./auth-options";
 
 const authService = new AuthService();
 
@@ -188,35 +189,7 @@ export function SignUpForm({
         Or
         <hr className="flex-1 border-subtle" />
       </div>
-      <div className="flex justify-center gap-4">
-        {oAuthOptions
-          .filter((option) => option.enabled !== false)
-          .map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-label={option.text}
-              title={option.text}
-              disabled={busy}
-              onClick={option.onClick}
-              className="flex size-8 items-center justify-center"
-            >
-              {option.icon}
-            </button>
-          ))}
-        <button
-          type="button"
-          disabled
-          aria-label="Microsoft sign-up is not available"
-          title="Microsoft sign-up is not available"
-          className="grid size-6 grid-cols-2 gap-0.5"
-        >
-          <span className="bg-[#F25022]" />
-          <span className="bg-[#7FBA00]" />
-          <span className="bg-[#00A4EF]" />
-          <span className="bg-[#FFB900]" />
-        </button>
-      </div>
+      <AuthProviderOptions mode={EAuthModes.SIGN_UP} options={oAuthOptions} disabled={busy} />
       <p className="text-center text-13 text-primary">
         Already have an account?{" "}
         <Link href="/sign-in" className="hover:underline">

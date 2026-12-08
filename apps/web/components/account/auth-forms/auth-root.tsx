@@ -28,6 +28,7 @@ import { TermsAndConditions } from "../terms-and-conditions";
 import { AuthHeader, AuthHeaderBase } from "./auth-header";
 import { AuthFormRoot } from "./form-root";
 import { SignUpForm } from "./sign-up";
+import { SignInForm } from "./sign-in";
 
 type TAuthRoot = {
   authMode: EAuthModes;
@@ -111,7 +112,7 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
     );
   }
 
-  if (authMode === EAuthModes.SIGN_UP && config?.is_email_password_enabled) {
+  if (config?.is_email_password_enabled && (authMode === EAuthModes.SIGN_UP || authStep !== EAuthSteps.UNIQUE_CODE)) {
     return (
       <AuthContainer>
         <AuthErrorBanner
@@ -120,11 +121,22 @@ export const AuthRoot = observer(function AuthRoot(props: TAuthRoot) {
           onDismiss={() => setErrorInfo(undefined)}
           dismissLabel={t("close")}
         />
-        <SignUpForm
-          defaultEmail={email}
-          nextPath={searchParams.get("next_path") || undefined}
-          oAuthOptions={oAuthOptions}
-        />
+        {authMode === EAuthModes.SIGN_UP ? (
+          <SignUpForm
+            defaultEmail={email}
+            nextPath={searchParams.get("next_path") || undefined}
+            oAuthOptions={oAuthOptions}
+          />
+        ) : (
+          <SignInForm
+            defaultEmail={email}
+            nextPath={searchParams.get("next_path") || undefined}
+            oAuthOptions={oAuthOptions}
+            allowSignup={!!config.enable_signup}
+            isSMTPConfigured={!!config.is_smtp_configured}
+            allowMagicCode={!!config.is_magic_login_enabled}
+          />
+        )}
       </AuthContainer>
     );
   }

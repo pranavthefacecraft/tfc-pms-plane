@@ -45,7 +45,7 @@ export const AuthHeader = observer(function AuthHeader({ type, centered = false 
       pageTitle={t(authContentMap[type].pageTitle)}
       additionalAction={
         enableSignUpConfig &&
-        !(centered && type === EAuthModes.SIGN_UP && config?.is_email_password_enabled) && (
+        !(centered && config?.is_email_password_enabled) && (
           <div
             className={
               centered

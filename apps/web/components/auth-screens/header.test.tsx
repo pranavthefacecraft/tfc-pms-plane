@@ -111,7 +111,7 @@ it.each(
 });
 
 it.each([EAuthModes.SIGN_IN, EAuthModes.SIGN_UP])(
-  "centers the logo above the unchanged %s form and places the account switch below",
+  "centers the logo above the %s form without duplicating its account switch",
   async (type) => {
     await act(() =>
       root.render(
@@ -126,8 +126,6 @@ it.each([EAuthModes.SIGN_IN, EAuthModes.SIGN_UP])(
     expect(host.querySelector(".auth-entry-page")).not.toBeNull();
     expect(host.querySelector(".max-w-\\[22\\.5rem\\]")).not.toBeNull();
     expect(host.querySelector('[data-testid="auth-form"]')?.getAttribute("data-mode")).toBe(type);
-    expect(host.querySelector(".order-last a")?.getAttribute("href")).toBe(
-      type === EAuthModes.SIGN_IN ? "/sign-up/" : undefined
-    );
+    expect(host.querySelector(".order-last a")).toBeNull();
   }
 );

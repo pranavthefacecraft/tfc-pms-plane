@@ -79,9 +79,14 @@ Web sign-in, sign-up, and password-recovery headers use the supplied Clevdex
 logo. The web favicon and touch/installed-app icons use the matching Clevdex
 symbol. Login/sign-up welcome text, the new-user prompt, and shared authentication
 page titles use Clevdex. This does not change God Mode product copy.
-Password sign-in offers "Forgot password?" on both the initial email screen
-and the password screen, carrying over the entered email. Without SMTP configured,
-it explains that password-reset emails are unavailable.
+Password sign-in shows "Welcome Back" and "Sign in to your Clevdex account.",
+with editable Email and Password fields on one screen, a password-visibility
+toggle, Keep me signed in, and a Sign In button. Forgot password carries over
+the entered email; without SMTP, it explains that reset emails are unavailable.
+Existing email-code accounts and optional code sign-in keep their verification flow.
+Google and Microsoft icons appear below the form; unconfigured Google and
+unsupported Microsoft sign-in stay disabled. Create Account is shown only when
+sign-up is enabled.
 Login and sign-up use a centered logo above a narrow white card with rounded corners and a soft shadow,
 left-aligned heading and supporting text, and an account-switch link below.
 Password-recovery pages retain their existing header layout.
