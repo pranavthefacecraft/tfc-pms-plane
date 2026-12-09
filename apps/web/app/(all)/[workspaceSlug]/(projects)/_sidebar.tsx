@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
+import { useParams } from "next/navigation";
 // plane imports
 import { SIDEBAR_WIDTH } from "@plane/constants";
 import { useLocalStorage } from "@plane/hooks";
@@ -18,6 +19,7 @@ import { ExtendedAppSidebar } from "./extended-sidebar";
 import { AppSidebar } from "./sidebar";
 
 export const ProjectAppSidebar = observer(function ProjectAppSidebar() {
+  const { workspaceSlug } = useParams();
   // store hooks
   const {
     sidebarCollapsed,
@@ -31,7 +33,7 @@ export const ProjectAppSidebar = observer(function ProjectAppSidebar() {
   // states
   const [sidebarWidth, setSidebarWidth] = useState<number>(storedValue ?? SIDEBAR_WIDTH);
   // derived values
-  const isAnyExtendedSidebarOpen = isExtendedSidebarOpened;
+  const isAnyExtendedSidebarOpen = !!workspaceSlug && isExtendedSidebarOpened;
 
   // handlers
   const handleWidthChange = (width: number) => setValue(width);
@@ -50,11 +52,7 @@ export const ProjectAppSidebar = observer(function ProjectAppSidebar() {
         isCollapsed={sidebarCollapsed}
         toggleCollapsed={toggleSidebar}
         togglePeek={toggleSidebarPeek}
-        extendedSidebar={
-          <>
-            <ExtendedAppSidebar />
-          </>
-        }
+        extendedSidebar={workspaceSlug ? <ExtendedAppSidebar /> : undefined}
         isAnyExtendedSidebarExpanded={isAnyExtendedSidebarOpen}
         isAnySidebarDropdownOpen={isAnySidebarDropdownOpen}
         collapsedContent={<AppSidebar compact />}
