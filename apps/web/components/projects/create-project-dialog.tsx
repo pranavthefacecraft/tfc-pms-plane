@@ -14,6 +14,7 @@ import { EFileAssetType } from "@plane/types";
 import type { TProject } from "@plane/types";
 import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
+import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser } from "@/hooks/store/user";
 import { useAppRouter } from "@/hooks/use-app-router";
 import { FileService } from "@/services/file.service";
@@ -292,6 +293,8 @@ export const CreateProjectDialog = observer(function CreateProjectDialog({
   const id = useId();
   const router = useAppRouter();
   const { createProject, updateProject, projectMap } = useProject();
+  const { getWorkspaceBySlug } = useWorkspace();
+  const isPersonal = !!getWorkspaceBySlug(workspaceSlug)?.is_personal;
   const {
     project: { bulkAddMembersToProject },
     workspace: { getWorkspaceMemberDetails },
@@ -498,10 +501,17 @@ export const CreateProjectDialog = observer(function CreateProjectDialog({
                 className={`${fieldClass} resize-none`}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-13 font-medium">Collaborators</span>
-              <CollaboratorPicker teammates={draft.teammates} onChange={changeTeammates} />
-            </div>
+            {isPersonal ? (
+              <p className="flex items-center gap-2 text-12 text-secondary">
+                <Lock className="size-3.5" />
+                Only you can access projects in your Personal organization.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-13 font-medium">Collaborators</span>
+                <CollaboratorPicker teammates={draft.teammates} onChange={changeTeammates} />
+              </div>
+            )}
             <DateField
               id={`${id}-due`}
               label="Due date"

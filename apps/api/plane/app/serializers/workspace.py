@@ -87,6 +87,7 @@ class WorkSpaceSerializer(DynamicBaseSerializer):
             "created_at",
             "updated_at",
             "owner",
+            "is_personal",
             "logo_url",
         ]
 

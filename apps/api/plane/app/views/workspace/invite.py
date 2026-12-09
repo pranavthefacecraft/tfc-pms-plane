@@ -53,6 +53,8 @@ class WorkspaceInvitationsViewset(BaseViewSet):
         )
 
     def create(self, request, slug):
+        if Workspace.objects.filter(slug=slug, is_personal=True).exists():
+            return Response({"error": "Personal organizations cannot invite other members."}, status=403)
         emails = request.data.get("emails", [])
         # Check if email is provided
         if not emails:
@@ -151,6 +153,8 @@ class WorkspaceJoinEndpoint(BaseAPIView):
     @invalidate_cache(path="/api/users/me/settings/", multiple=True)
     def post(self, request, slug, pk):
         workspace_invite = WorkspaceMemberInvite.objects.get(pk=pk, workspace__slug=slug)
+        if workspace_invite.workspace.is_personal:
+            return Response({"error": "Personal organizations cannot be joined."}, status=403)
 
         token = request.data.get("token", "")
 
@@ -261,6 +265,8 @@ class UserWorkspaceInvitationsViewSet(BaseViewSet):
         workspace_invitations = WorkspaceMemberInvite.objects.filter(
             pk__in=invitations, email=request.user.email
         ).order_by("-created_at")
+        if workspace_invitations.filter(workspace__is_personal=True).exists():
+            return Response({"error": "Personal organizations cannot be joined."}, status=403)
 
         # If the user is already a member of workspace and was deactivated then activate the user
         for invitation in workspace_invitations:

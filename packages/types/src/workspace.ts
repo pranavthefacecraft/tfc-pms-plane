@@ -37,6 +37,7 @@ export interface IWorkspace {
   website?: string;
   billing_email?: string;
   currency?: string;
+  readonly is_personal?: boolean;
 }
 
 export interface IWorkspaceLite {

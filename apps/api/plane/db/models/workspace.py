@@ -136,6 +136,7 @@ class Workspace(BaseModel):
     )
     slug = models.SlugField(max_length=48, db_index=True, unique=True, validators=[slug_validator])
     organization_size = models.CharField(max_length=20, blank=True, null=True)
+    is_personal = models.BooleanField(default=False)
     timezone = models.CharField(max_length=255, default="UTC", choices=TIMEZONE_CHOICES)
     website = models.URLField(
         max_length=2048, blank=True, default="", validators=[URLValidator(schemes=["http", "https"])]
@@ -191,6 +192,13 @@ class Workspace(BaseModel):
         verbose_name_plural = "Workspaces"
         db_table = "workspaces"
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner"],
+                condition=models.Q(is_personal=True, deleted_at__isnull=True),
+                name="unique_personal_workspace_per_owner",
+            )
+        ]
 
 
 class WorkspaceBaseModel(BaseModel):

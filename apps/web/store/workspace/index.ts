@@ -41,6 +41,7 @@ export interface IWorkspaceRootStore {
   getWorkspaceById: (workspaceId: string) => IWorkspace | null;
   // fetch actions
   fetchWorkspaces: () => Promise<IWorkspace[]>;
+  ensurePersonalWorkspace: () => Promise<IWorkspace>;
   // crud actions
   createWorkspace: (data: Partial<IWorkspace>) => Promise<IWorkspace>;
   updateWorkspace: (workspaceSlug: string, data: Partial<IWorkspace>) => Promise<IWorkspace>;
@@ -101,6 +102,7 @@ export class BaseWorkspaceRootStore implements IWorkspaceRootStore {
       getWorkspaceById: action,
       // actions
       fetchWorkspaces: action,
+      ensurePersonalWorkspace: action,
       createWorkspace: action,
       updateWorkspace: action,
       updateWorkspaceLogo: action,
@@ -205,6 +207,14 @@ export class BaseWorkspaceRootStore implements IWorkspaceRootStore {
       });
       return response;
     });
+
+  ensurePersonalWorkspace = async () => {
+    const workspace = await this.workspaceService.ensurePersonalWorkspace();
+    runInAction(() => {
+      set(this.workspaces, workspace.id, workspace);
+    });
+    return workspace;
+  };
 
   /**
    * update workspace using the workspace slug and new workspace data

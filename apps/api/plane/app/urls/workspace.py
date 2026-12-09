@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 from django.urls import path
+from plane.app.views.workspace.personal_workspace import PersonalWorkspaceEndpoint
 from plane.app.views.workspace.recording import (
     RecordingsEndpoint,
     RecordingEndpoint,
@@ -57,6 +58,7 @@ from plane.app.views import (
 
 
 urlpatterns = [
+    path("users/me/personal-workspace/", PersonalWorkspaceEndpoint.as_view(), name="personal-workspace"),
     path("workspaces/<str:slug>/recordings/", RecordingsEndpoint.as_view(), name="recordings"),
     path("workspaces/<str:slug>/recordings/<uuid:pk>/", RecordingEndpoint.as_view(), name="recording"),
     path(

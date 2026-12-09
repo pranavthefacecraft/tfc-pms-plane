@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   toast: vi.fn(),
   projectMap: {} as Record<string, { identifier: string }>,
+  isPersonal: false,
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@makeplane/propel/components/dialog", () => ({
@@ -51,6 +52,9 @@ vi.mock("@/hooks/store/use-project", () => ({
     updateProject: mocks.updateProject,
     projectMap: mocks.projectMap,
   }),
+}));
+vi.mock("@/hooks/store/use-workspace", () => ({
+  useWorkspace: () => ({ getWorkspaceBySlug: () => ({ is_personal: mocks.isPersonal }) }),
 }));
 const people: Record<string, { name: string; role: number }> = {
   me: { name: "Pat Owner", role: 20 },
@@ -154,6 +158,7 @@ describe("CreateProjectDialog", () => {
   const onClose = vi.fn();
 
   beforeEach(() => {
+    mocks.isPersonal = false;
     vi.clearAllMocks();
     mocks.projectMap = { old: { identifier: "WR" } };
     mocks.createProject.mockImplementation((_slug: string, data: Partial<TProject>) =>
@@ -210,6 +215,13 @@ describe("CreateProjectDialog", () => {
         target_date: null,
       })
     );
+  });
+
+  it("keeps Personal projects private and does not offer a collaborator picker", () => {
+    mocks.isPersonal = true;
+    act(() => root.render(<CreateProjectDialog isOpen onClose={onClose} workspaceSlug="personal" />));
+    expect(host.textContent).toContain("Only you can access projects in your Personal organization.");
+    expect(host.querySelector("button[aria-controls]")).toBeNull();
   });
 
   it("replaces the empty due-date placeholder when a date is entered and restores it when cleared", () => {

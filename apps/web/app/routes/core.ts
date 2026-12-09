@@ -72,6 +72,7 @@ export const coreRoutes: RouteConfigEntry[] = [
 
         // Workspace Home
         route(":workspaceSlug", "./(all)/[workspaceSlug]/(projects)/page.tsx"),
+        route(":workspaceSlug/all-projects", "./(all)/[workspaceSlug]/(projects)/all-projects/page.tsx"),
         route(":workspaceSlug/pms-settings/:settingsTab?", "./(all)/[workspaceSlug]/(projects)/pms-settings/page.tsx"),
         route(
           ":workspaceSlug/all-accounts-activity",

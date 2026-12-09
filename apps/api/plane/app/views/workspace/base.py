@@ -168,6 +168,8 @@ class WorkSpaceViewSet(BaseViewSet):
     def destroy(self, request, *args, **kwargs):
         # Get the workspace
         workspace = self.get_object()
+        if workspace.is_personal:
+            return Response({"error": "Your Personal organization cannot be deleted."}, status=400)
         self.remove_last_workspace_ids_from_user_settings(workspace.id)
         return super().destroy(request, *args, **kwargs)
 

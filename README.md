@@ -181,6 +181,18 @@ must be replaced with published policy URLs before relying on them as legal docu
 
 ## TFCPMS navigation
 
+The sidebar groups joined projects under expandable **Organizations**, with a
+private **Personal** organization first and other organizations newest first.
+Each signed-in user receives one empty Personal organization when opening the
+sidebar; provisioning is idempotent and existing organizations and projects are
+not moved. Personal organizations cannot be deleted or invite other members.
+The plus action opens project creation in the selected organization, after its
+workspace context loads. Existing organization roles still control creation.
+**All Projects** lists accessible, non-archived projects across organizations,
+with project-name search; unjoined projects link to their organization's project
+browser. Tasks and subtasks stay inside their original projects.
+Apply API migration `db.0143_workspace_is_personal` before serving this frontend.
+
 The workspace top bar uses `#FAFAFA` in light mode and includes a Create menu for work
 items, projects, pages, whiteboards, and workspace invitations. Existing creation
 flows and workspace permissions apply: invitations are admin-only, and work items

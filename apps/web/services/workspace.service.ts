@@ -43,6 +43,14 @@ export class WorkspaceService extends APIService {
       });
   }
 
+  async ensurePersonalWorkspace(): Promise<IWorkspace> {
+    return this.post("/api/users/me/personal-workspace/")
+      .then((response) => response.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
   async getWorkspace(workspaceSlug: string): Promise<IWorkspace> {
     return this.get(`/api/workspaces/${workspaceSlug}/`)
       .then((response) => response?.data)

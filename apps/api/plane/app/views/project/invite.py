@@ -54,6 +54,8 @@ class ProjectInvitationsViewset(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN])
     def create(self, request, slug, project_id):
+        if Workspace.objects.filter(slug=slug, is_personal=True).exists():
+            return Response({"error": "Personal organization projects cannot invite collaborators."}, status=403)
         emails = request.data.get("emails", [])
 
         # Check if email is provided
@@ -193,6 +195,8 @@ class ProjectJoinEndpoint(BaseAPIView):
 
     def post(self, request, slug, project_id, pk):
         project_invite = ProjectMemberInvite.objects.get(pk=pk, project_id=project_id, workspace__slug=slug)
+        if project_invite.workspace.is_personal:
+            return Response({"error": "Personal organization projects cannot be joined."}, status=403)
 
         token = request.data.get("token", "")
 
