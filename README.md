@@ -193,6 +193,16 @@ with project-name search; unjoined projects link to their organization's project
 browser. Tasks and subtasks stay inside their original projects.
 Apply API migration `db.0143_workspace_is_personal` before serving this frontend.
 
+**View Profile** opens `/:workspaceSlug/profile/:userId?view=profile`, separate
+from the existing **My Tasks** view at that route without the query parameter.
+The profile shows the signed-in user's name, saved role and email, tasks across
+their organizations, organization memberships, and their three most recently
+visited projects. Task completion uses the existing permission-checked APIs;
+View All Tasks expands the preview. Edit Profile opens account settings.
+Teams displays an unavailable state until team management is implemented;
+no sample memberships or projects are inserted. Other users' profile views
+remain unchanged.
+
 The workspace top bar uses `#FAFAFA` in light mode and includes a Create menu for work
 items, projects, pages, whiteboards, and workspace invitations. Existing creation
 flows and workspace permissions apply: invitations are admin-only, and work items

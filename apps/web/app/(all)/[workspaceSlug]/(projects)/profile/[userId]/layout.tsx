@@ -5,7 +5,7 @@
  */
 
 import { observer } from "mobx-react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Outlet } from "react-router";
 import useSWR from "swr";
 // components
@@ -31,13 +31,8 @@ const userService = new UserService();
 export default observer(function ProfileLayout(props: Route.ComponentProps) {
   const { data: user } = useUser();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const root = `/${props.params.workspaceSlug}/profile/${props.params.userId}`;
-  if (
-    user?.id === props.params.userId &&
-    pathname.replace(/\/$/, "") === root &&
-    searchParams.get("view") !== "summary"
-  ) {
+  if (user?.id === props.params.userId && pathname.replace(/\/$/, "") === root) {
     return <Outlet />;
   }
   return <LegacyProfileLayout {...props} />;

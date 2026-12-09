@@ -68,6 +68,7 @@ it("opens the redesigned menu and organization dialog using the real menu compon
     );
     await act(() => host.querySelector<HTMLButtonElement>("button")!.click());
     expect(document.body.textContent).toContain("View Profile");
+    expect(document.querySelector('a[href="/team/profile/user/?view=profile"]')).not.toBeNull();
     expect(document.body.textContent).toContain("Add Organization");
     expect(document.body.textContent).toContain("Manage Account");
     expect(document.body.textContent).not.toContain("PMS Settings");

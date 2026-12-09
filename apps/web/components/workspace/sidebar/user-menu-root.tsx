@@ -105,7 +105,7 @@ export const UserMenuRoot = observer(function UserMenuRoot({ showInitial = false
                     <p className="mt-0.5 truncate text-14 text-tertiary">{currentUser?.email}</p>
                     {currentWorkspace && currentUser?.id && (
                       <BaseMenu.Item
-                        render={<Link href={`/${currentWorkspace.slug}/profile/${currentUser.id}`} />}
+                        render={<Link href={`/${currentWorkspace.slug}/profile/${currentUser.id}?view=profile`} />}
                         className="inline-block text-13 font-semibold text-[#135DDD] outline-none data-highlighted:underline"
                       >
                         View Profile

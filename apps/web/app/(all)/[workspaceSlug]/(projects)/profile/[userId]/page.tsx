@@ -5,9 +5,11 @@
  */
 
 import useSWR from "swr";
+import { observer } from "mobx-react";
 import { useSearchParams } from "next/navigation";
 import { useUser } from "@/hooks/store/user";
 import { MyTasksPage } from "@/components/profile/my-tasks-page";
+import { MyProfilePage } from "@/components/profile/my-profile-page";
 // plane imports
 import { GROUP_CHOICES } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
@@ -27,17 +29,21 @@ import { UserService } from "@/services/user.service";
 import type { Route } from "./+types/page";
 const userService = new UserService();
 
-export default function ProfileOverviewPage(props: Route.ComponentProps) {
+export default observer(function ProfileOverviewPage(props: Pick<Route.ComponentProps, "params">) {
   const { data: user } = useUser();
   const searchParams = useSearchParams();
-  return user?.id === props.params.userId && searchParams.get("view") !== "summary" ? (
-    <MyTasksPage workspaceSlug={props.params.workspaceSlug} />
-  ) : (
-    <ProfileSummary {...props} />
-  );
-}
+  if (user?.id === props.params.userId) {
+    const view = searchParams.get("view");
+    return view === "profile" || view === "summary" ? (
+      <MyProfilePage workspaceSlug={props.params.workspaceSlug} />
+    ) : (
+      <MyTasksPage workspaceSlug={props.params.workspaceSlug} />
+    );
+  }
+  return <ProfileSummary {...props} />;
+});
 
-function ProfileSummary({ params }: Route.ComponentProps) {
+function ProfileSummary({ params }: Pick<Route.ComponentProps, "params">) {
   const { workspaceSlug, userId } = params;
 
   const { t } = useTranslation();

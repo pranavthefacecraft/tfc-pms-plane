@@ -1,0 +1,249 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { IWorkspace } from "@plane/types";
+import type { TMyTaskListItem } from "@/services/workspace-my-tasks.service";
+import { MyProfilePage } from "./my-profile-page";
+
+const state = vi.hoisted(() => ({
+  assigned: vi.fn(),
+  personal: vi.fn(),
+  recent: vi.fn(),
+  update: vi.fn(),
+  patch: vi.fn(),
+  toast: vi.fn(),
+  workspaces: {} as Record<string, IWorkspace>,
+}));
+vi.mock("@/hooks/store/user", () => ({
+  useUser: () => ({
+    data: { id: "me", first_name: "Maya", last_name: "Patel", email: "maya@example.com", user_timezone: "UTC" },
+  }),
+  useUserProfile: () => ({ data: { role: "Operations Manager" } }),
+}));
+vi.mock("@/hooks/store/use-workspace", () => ({ useWorkspace: () => ({ workspaces: state.workspaces }) }));
+vi.mock("@/hooks/use-current-time", () => ({
+  useCurrentTime: () => ({ currentTime: new Date("2026-12-09T12:00:00Z") }),
+}));
+vi.mock("@/services/workspace-my-tasks.service", () => ({
+  MyTasksService: class {
+    all = state.assigned;
+  },
+}));
+vi.mock("@/services/workspace.service", () => ({
+  WorkspaceService: class {
+    fetchWorkspaceRecents = state.recent;
+  },
+}));
+vi.mock("@/services/issue/issue.service", () => ({
+  IssueService: class {
+    patchIssue = state.patch;
+  },
+}));
+vi.mock("@/services/personal-task.service", () => ({
+  personalTaskService: { list: state.personal, update: state.update },
+  personalTaskError: () => "Please try again.",
+}));
+vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
+vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
+
+const organization = (id: string, name: string, role: number, personal = false) =>
+  ({
+    id,
+    name,
+    slug: id,
+    role,
+    is_personal: personal,
+    owner: { id: "me" },
+    created_at: new Date("2026-12-01"),
+  }) as IWorkspace;
+const task: TMyTaskListItem = {
+  id: "review",
+  name: "Review project milestones",
+  project_id: "website",
+  project_identifier: "WEB",
+  project_name: "Website Redesign",
+  sequence_id: 1,
+  priority: "none",
+  target_date: "2026-12-09",
+  completed_at: null,
+  state_id: "todo",
+  state_group: "unstarted",
+  state_name: "To Do",
+  state_color: "#135DDD",
+  completed_state_id: "done",
+  default_state_id: "todo",
+  assignee_ids: ["me"],
+  section_id: null,
+  section_name: null,
+  start_date: null,
+  updated_at: "2026-12-08T12:00:00Z",
+};
+const personal = {
+  id: "private",
+  name: "Review personal plan",
+  target_date: null,
+  completed_at: null,
+  updated_at: "2026-12-08T12:00:00Z",
+};
+const visit = (id: string, name: string, visitedAt: string) => ({
+  id,
+  entity_name: "project",
+  entity_identifier: id,
+  visited_at: visitedAt,
+  entity_data: { id, name },
+});
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  state.workspaces = {
+    team: organization("team", "Bali Smile", 20),
+    personal: organization("personal", "Personal", 20, true),
+    guest: organization("guest", "Guest Organization", 5),
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "team"
+      ? [task, { ...task, id: "done-task", name: "Confirm project scope", state_group: "completed" }]
+      : slug === "guest"
+        ? [{ ...task, id: "guest-task", name: "Guest task" }]
+        : []
+  );
+  state.personal.mockImplementation(async (slug: string) => (slug === "personal" ? [personal] : []));
+  state.recent.mockImplementation(async (slug: string) =>
+    slug === "team"
+      ? [visit("website", "Website Redesign", "2026-12-09T10:00:00Z")]
+      : slug === "personal"
+        ? [visit("own-project", "TFC PMS", "2026-12-08T10:00:00Z")]
+        : []
+  );
+  state.update.mockResolvedValue({});
+  state.patch.mockResolvedValue({});
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+async function render() {
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
+          <MyProfilePage workspaceSlug="team" />
+        </SWRConfig>
+      </MemoryRouter>
+    )
+  );
+}
+async function click(label: string) {
+  const button = [...host.querySelectorAll("button")].find(
+    (element) => element.textContent === label || element.getAttribute("aria-label") === label
+  );
+  expect(button).toBeDefined();
+  await act(() => button!.click());
+}
+
+it("renders real profile data, memberships, tasks and recent project links in the supplied card layout", async () => {
+  await render();
+  expect(host.querySelector("h1")?.textContent).toBe("Maya Patel");
+  expect(host.textContent).toContain("Operations Manager");
+  expect(host.textContent).toContain("maya@example.com");
+  expect(host.querySelector('a[href="/settings/profile/general/"]')?.textContent).toContain("Edit Profile");
+  expect(host.querySelector('a[href="/team/"]')?.textContent).toContain("Back");
+  const tasks = host.querySelector('section[aria-labelledby="profile-tasks-title"]')!;
+  expect(tasks.querySelectorAll("li")).toHaveLength(4);
+  expect(tasks.textContent).toContain("Review personal plan");
+  expect(tasks.textContent).toContain("Today");
+  expect(tasks.querySelector('a[href="/team/projects/website/issues/review/"]')).not.toBeNull();
+  expect(tasks.querySelector('a[href="/personal/profile/me/?personal_task=private"]')).not.toBeNull();
+  const memberships = host.querySelector('section[aria-labelledby="profile-organizations-title"]')!;
+  expect(memberships.textContent).toContain("Bali Smile");
+  expect(memberships.textContent).toContain("Owner");
+  expect(memberships.textContent).toContain("Private");
+  const recent = host.querySelector('section[aria-labelledby="profile-projects-title"]')!;
+  expect(recent.querySelector('a[href="/personal/projects/own-project/board/"]')).not.toBeNull();
+  expect(recent.querySelector("li")?.textContent).toContain("Website Redesign");
+  expect(host.textContent).toContain("Team management is not available yet.");
+  expect(state.personal).not.toHaveBeenCalledWith("guest");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Complete Guest task"]')?.disabled).toBe(true);
+});
+
+it("completes and reopens tasks in their own organizations using the existing APIs", async () => {
+  await render();
+  await click("Complete Review personal plan");
+  expect(state.update).toHaveBeenCalledWith("personal", "private", { is_completed: true });
+  await click("Complete Review project milestones");
+  expect(state.patch).toHaveBeenCalledWith("team", "website", "review", { state_id: "done" });
+  await click("Reopen Confirm project scope");
+  expect(state.patch).toHaveBeenCalledWith("team", "website", "done-task", { state_id: "todo" });
+});
+
+it("reports unavailable completion states without sending an invalid project update", async () => {
+  state.assigned.mockResolvedValue([{ ...task, completed_state_id: null }]);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await render();
+    await click("Complete Review project milestones");
+    expect(state.patch).not.toHaveBeenCalled();
+    expect(state.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", message: "This project has no completed state." })
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("reports loading errors instead of empty data and retries only the failed section", async () => {
+  state.assigned.mockRejectedValueOnce(new Error("Offline"));
+  await render();
+  const tasks = host.querySelector('section[aria-labelledby="profile-tasks-title"]')!;
+  expect(tasks.querySelector('[role="alert"]')).not.toBeNull();
+  expect(tasks.textContent).not.toContain("No tasks yet.");
+  const recentCalls = state.recent.mock.calls.length;
+  await act(() => tasks.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(tasks.querySelectorAll("li")).toHaveLength(4);
+  expect(state.recent).toHaveBeenCalledTimes(recentCalls);
+});
+
+it("expands the six-task preview to show every task across organizations", async () => {
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "team"
+      ? Array.from({ length: 8 }, (_, index) => ({ ...task, id: `task-${index}`, name: `Task ${index}` }))
+      : []
+  );
+  await render();
+  const tasks = host.querySelector('section[aria-labelledby="profile-tasks-title"]')!;
+  expect(tasks.querySelectorAll("li")).toHaveLength(6);
+  await click("View All Tasks");
+  expect(tasks.querySelectorAll("li")).toHaveLength(9);
+  await click("Show fewer tasks");
+  expect(tasks.querySelectorAll("li")).toHaveLength(6);
+});
+
+it("shows honest empty states and caps recent projects at the three latest unique visits", async () => {
+  state.assigned.mockResolvedValue([]);
+  state.personal.mockResolvedValue([]);
+  state.recent.mockImplementation(async (slug: string) =>
+    slug === "team"
+      ? [
+          visit("newest", "Newest project", "2026-12-09T10:00:00Z"),
+          visit("middle", "Middle project", "2026-12-08T10:00:00Z"),
+          visit("oldest", "Oldest project", "2026-12-07T10:00:00Z"),
+          visit("newest", "Stale project name", "2026-12-06T10:00:00Z"),
+          visit("excluded", "Excluded project", "2026-12-05T10:00:00Z"),
+        ]
+      : []
+  );
+  await render();
+  expect(host.textContent).toContain("No tasks yet.");
+  const recent = host.querySelector('section[aria-labelledby="profile-projects-title"]')!;
+  expect(recent.querySelectorAll("li")).toHaveLength(3);
+  expect(recent.textContent).toContain("Newest project");
+  expect(recent.textContent).not.toMatch(/Stale project name|Excluded project/);
+});

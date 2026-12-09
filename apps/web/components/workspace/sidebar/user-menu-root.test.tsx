@@ -179,7 +179,7 @@ it("shows the requested profile actions without the removed menu entries", () =>
       <UserMenuRoot showInitial />
     </MemoryRouter>
   );
-  expect(host.querySelector('a[href="/team/profile/user/"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/team/profile/user/?view=profile"]')).not.toBeNull();
   expect(host.textContent).toContain("View Profile");
   expect(host.textContent).toContain("Add Organization");
   expect(host.textContent).toContain("Manage Account");
