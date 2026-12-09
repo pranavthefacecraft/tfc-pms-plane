@@ -504,7 +504,7 @@ export const CreateProjectDialog = observer(function CreateProjectDialog({
             {isPersonal ? (
               <p className="flex items-center gap-2 text-12 text-secondary">
                 <Lock className="size-3.5" />
-                Only you can access projects in your Personal organization.
+                Only you can access projects in your Personal organisation.
               </p>
             ) : (
               <div className="flex flex-col gap-1.5">

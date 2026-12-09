@@ -220,7 +220,7 @@ describe("CreateProjectDialog", () => {
   it("keeps Personal projects private and does not offer a collaborator picker", () => {
     mocks.isPersonal = true;
     act(() => root.render(<CreateProjectDialog isOpen onClose={onClose} workspaceSlug="personal" />));
-    expect(host.textContent).toContain("Only you can access projects in your Personal organization.");
+    expect(host.textContent).toContain("Only you can access projects in your Personal organisation.");
     expect(host.querySelector("button[aria-controls]")).toBeNull();
   });
 

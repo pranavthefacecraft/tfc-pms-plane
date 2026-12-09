@@ -128,7 +128,7 @@ export const UserMenuRoot = observer(function UserMenuRoot({ showInitial = false
                   {!config?.is_workspace_creation_disabled && (
                     <MenuItem
                       icon={<Plus className="size-4 text-[#135DDD]" />}
-                      label="Add Organization"
+                      label="Add Organisation"
                       onClick={() => {
                         setIsUserMenuOpen(false);
                         setOrganizationOpen(true);

@@ -295,7 +295,7 @@
     "webhook_secret_placeholder": "např., \"1234567890\"",
     "webhook_secret_error": "Secret webhooku je povinné pole",
     "private_key_title": "Soukromý klíč (Base64 encoded)",
-    "private_key_description": "Base64 encoded private key of the app you created in your GitHub Enterprise organization.",
+    "private_key_description": "Base64 encoded private key of the app you created in your GitHub Enterprise organisation.",
     "private_key_placeholder": "např., \"MIIEpAIBAAKCAQEA...",
     "private_key_error": "Soukromý klíč je povinné pole",
     "connect_app": "Připojit aplikaci"

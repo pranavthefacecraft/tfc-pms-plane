@@ -29,8 +29,12 @@ vi.mock("@/hooks/use-navigation-preferences", () => ({
   useWorkspaceNavigationPreferences: () => ({ isWorkspaceItemPinned: () => false }),
 }));
 
-it.each([true, false])("preserves the dashboard route with Activity styling (active: %s)", (active) => {
-  route.pathname = active ? "/team/" : "/team/projects/";
+it.each([
+  ["/team/all-accounts-activity/", true],
+  ["/team/", false],
+  ["/team/projects/", false],
+])("links Activity to the existing feed and highlights it on %s", (pathname, active) => {
+  route.pathname = pathname;
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     <MemoryRouter>
@@ -39,7 +43,7 @@ it.each([true, false])("preserves the dashboard route with Activity styling (act
   );
   const link = host.querySelector("a");
   const row = link?.firstElementChild;
-  expect(link?.getAttribute("href")).toBe("/team/");
+  expect(link?.getAttribute("href")).toBe("/team/all-accounts-activity/");
   expect(link?.textContent).toBe("Activity");
   expect(link?.querySelector("svg.lucide-activity")).not.toBeNull();
   expect(row?.classList.contains("hover:text-[#135DDD]")).toBe(true);
@@ -72,7 +76,7 @@ it.each(["home", "your-work"])("keeps %s accessible as an icon-only link", (key)
   expect(link?.querySelector("svg")).not.toBeNull();
   expect(link?.getAttribute("aria-label")).toBe(key === "home" ? "Activity" : "My tasks");
   expect(link?.hasAttribute("title")).toBe(false);
-  expect(link?.getAttribute("href")).toBe(key === "home" ? "/team/" : "/team/profile/user/");
+  expect(link?.getAttribute("href")).toBe(key === "home" ? "/team/all-accounts-activity/" : "/team/profile/user/");
 });
 
 it.each([

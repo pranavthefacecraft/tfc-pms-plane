@@ -415,12 +415,12 @@ it("shows the calendar schedule form with unavailable activity types and saves a
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(tabs[1].disabled).toBe(true);
   expect(tabs[2].disabled).toBe(true);
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organization"]')?.value).toBe("personal");
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organisation"]')?.value).toBe("personal");
   expect(
     Array.from(host.querySelectorAll("[data-task-detail-field-value]"), (value) =>
       value.parentElement?.firstElementChild?.textContent?.trim()
     )
-  ).toEqual(["Organization", "Assigned to", "Due Date", "Project"]);
+  ).toEqual(["Organisation", "Assigned to", "Due Date", "Project"]);
   expect(host.querySelector('[aria-label="Priority"]')).toBeNull();
   expect(host.querySelector('[aria-label="Description"]')).toBeNull();
   expect(host.querySelector('[aria-label="Comments"]')).toBeNull();
@@ -436,25 +436,25 @@ it("shows the calendar schedule form with unavailable activity types and saves a
 it("requires a project for workspace schedules and shows supported advanced fields", async () => {
   await render({ target_date: "2026-10-30", priority: "none" }, true);
   await change("Task Title", "Workspace schedule");
-  await change("Organization", "workspace");
+  await change("Organisation", "workspace");
   expect(button("Add Task").disabled).toBe(true);
   expect(host.textContent).toContain("Select a project to create a workspace task.");
   expect(host.textContent).not.toContain("You (private task)");
   await change("Link to Project", "project");
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organization"]')?.value).toBe("workspace");
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organisation"]')?.value).toBe("workspace");
   const checkbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(() => checkbox.click());
   expect(
     Array.from(host.querySelectorAll("[data-task-detail-field-value]"), (value) =>
       value.parentElement?.firstElementChild?.textContent?.trim()
     )
-  ).toEqual(["Organization", "Assigned to", "Due Date", "Priority", "Stage", "Status", "Project", "Dependencies"]);
+  ).toEqual(["Organisation", "Assigned to", "Due Date", "Priority", "Stage", "Status", "Project", "Dependencies"]);
   expect(host.querySelector('[aria-label="Priority"]')).not.toBeNull();
   expect(host.querySelector('[aria-label="Description"]')).not.toBeNull();
   expect(host.querySelector('[aria-label="Subtasks"]')).not.toBeNull();
   expect(host.querySelector<HTMLInputElement>('[aria-label="Attach File"]')?.disabled).toBe(false);
   expect(host.querySelector<HTMLTextAreaElement>('[aria-label="Comments"]')?.disabled).toBe(true);
-  await change("Organization", "personal");
+  await change("Organisation", "personal");
   expect(host.querySelector<HTMLSelectElement>('[aria-label="Link to Project"]')?.value).toBe("");
   expect(host.querySelector<HTMLInputElement>('[aria-label="Attach File"]')?.disabled).toBe(true);
   await save();

@@ -371,7 +371,7 @@ it("matches the Asana-style filter groups and organization labels", async () => 
   const popup = document.querySelector('[aria-label="Filter Activity"]');
   expect(Array.from(popup?.querySelectorAll("legend") ?? []).map((item) => item.textContent)).toEqual([
     "Sources",
-    "Organization",
+    "Organisation",
     "Activity Types",
   ]);
   expect(Array.from(popup?.querySelectorAll("label") ?? []).map((item) => item.textContent)).toEqual([
@@ -619,7 +619,7 @@ it("matches the activity table columns, project subtitles, assignee initials and
   const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
   expect(Array.from(table.querySelectorAll("th")).map((cell) => cell.textContent)).toEqual([
     "ACTIVITY",
-    "ORGANIZATION",
+    "ORGANISATION",
     "PEOPLE",
     "SOURCE",
     "DUE / TIME",

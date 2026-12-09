@@ -20,7 +20,7 @@
   "github_integration": {
     "name": "GitHub",
     "description": "Połącz i synchronizuj swoje elementy pracy GitHub z Plane",
-    "connect_org": "Connect Organization",
+    "connect_org": "Connect Organisation",
     "connect_org_description": "Połącz swoją organizację GitHub z Plane",
     "processing": "Przetwarzanie",
     "org_added_desc": "GitHub org dodana przez i czas",

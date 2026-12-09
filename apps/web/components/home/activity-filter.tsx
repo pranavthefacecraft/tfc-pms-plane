@@ -79,7 +79,7 @@ export function ActivityFilter({
           <h3 className="text-16 font-semibold text-primary">Filter Activity</h3>
           <FilterSection title="Sources" options={activityFilterGroups.sources} draft={draft} onToggle={toggle} />
           <FilterSection
-            title="Organization"
+            title="Organisation"
             options={[
               ["personal", "Personal"],
               ["company", workspaceName],

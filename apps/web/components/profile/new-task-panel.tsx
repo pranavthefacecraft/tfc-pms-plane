@@ -486,9 +486,9 @@ function TaskOrganization({
   onChange: (value: "personal" | "workspace") => void;
 }) {
   return (
-    <TaskProperty label="Organization">
+    <TaskProperty label="Organisation">
       <select
-        aria-label="Organization"
+        aria-label="Organisation"
         className={taskValueClass}
         value={value}
         disabled={disabled}

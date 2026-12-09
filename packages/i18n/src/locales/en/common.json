@@ -791,7 +791,7 @@
   "role_details": {
     "guest": {
       "title": "Guest",
-      "description": "External members of organizations can be invited as guests."
+      "description": "External members of organisations can be invited as guests."
     },
     "member": {
       "title": "Member",

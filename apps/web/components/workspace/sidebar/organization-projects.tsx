@@ -174,7 +174,7 @@ export const OrganizationProjects = observer(function OrganizationProjects({ com
   });
   return (
     <div className="flex flex-col gap-3 border-t border-subtle pt-3">
-      {!compact && <h2 className="px-2 text-12 font-medium text-tertiary">Organizations</h2>}
+      {!compact && <h2 className="px-2 text-12 font-medium text-tertiary">Organisations</h2>}
       <Tooltip label="All Projects" side="right" disabled={!compact}>
         <Link href={`/${workspaceSlug}/all-projects`} aria-label="All Projects">
           <SidebarNavItem isActive={pathname.replace(/\/$/, "") === `/${workspaceSlug}/all-projects`}>
@@ -187,7 +187,7 @@ export const OrganizationProjects = observer(function OrganizationProjects({ com
       </Tooltip>
       {error && (
         <div role="alert" className="px-2 text-12 text-danger-primary">
-          Could not load Personal organization.{" "}
+          Could not load Personal organisation.{" "}
           <button type="button" className="underline" onClick={() => void mutate()}>
             Retry
           </button>

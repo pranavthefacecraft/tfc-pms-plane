@@ -331,7 +331,7 @@
         },
         "app_maker": {
           "title": "App Maker",
-          "description": "The person or organization creating the app."
+          "description": "The person or organisation creating the app."
         },
         "app_maker_error": "Maker name is required",
         "setup_url": {

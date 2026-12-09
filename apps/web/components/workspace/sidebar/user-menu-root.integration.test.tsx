@@ -69,17 +69,17 @@ it("opens the redesigned menu and organization dialog using the real menu compon
     await act(() => host.querySelector<HTMLButtonElement>("button")!.click());
     expect(document.body.textContent).toContain("View Profile");
     expect(document.querySelector('a[href="/team/profile/user/?view=profile"]')).not.toBeNull();
-    expect(document.body.textContent).toContain("Add Organization");
+    expect(document.body.textContent).toContain("Add Organisation");
     expect(document.body.textContent).toContain("Manage Account");
     expect(document.body.textContent).not.toContain("PMS Settings");
     expect(document.body.textContent).not.toContain("More");
     const add = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes("Add Organization")
+      item.textContent?.includes("Add Organisation")
     );
     expect(add).toBeDefined();
     await act(() => add!.click());
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Add Organization");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Add Organisation");
     expect(document.querySelector('input[id="organization-name"]')).not.toBeNull();
   } finally {
     await act(() => root.unmount());

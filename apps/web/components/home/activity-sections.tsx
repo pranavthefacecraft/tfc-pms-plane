@@ -300,7 +300,7 @@ export function TodayActivity({
                     ACTIVITY
                   </th>
                   <th scope="col" className="font-normal w-[16%] px-2 py-2">
-                    ORGANIZATION
+                    ORGANISATION
                   </th>
                   <th scope="col" className="font-normal w-[15%] px-2 py-2">
                     PEOPLE

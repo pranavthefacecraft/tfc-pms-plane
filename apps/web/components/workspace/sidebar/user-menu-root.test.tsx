@@ -53,7 +53,7 @@ vi.mock("./out-of-office", () => ({
 vi.mock("./add-organization-dialog", () => ({
   AddOrganizationDialog: ({ onClose }: { onClose: () => void }) => (
     <div role="dialog">
-      Add Organization <button onClick={onClose}>Cancel</button>
+      Add Organisation <button onClick={onClose}>Cancel</button>
     </div>
   ),
 }));
@@ -181,7 +181,7 @@ it("shows the requested profile actions without the removed menu entries", () =>
   );
   expect(host.querySelector('a[href="/team/profile/user/?view=profile"]')).not.toBeNull();
   expect(host.textContent).toContain("View Profile");
-  expect(host.textContent).toContain("Add Organization");
+  expect(host.textContent).toContain("Add Organisation");
   expect(host.textContent).toContain("Manage Account");
   expect(host.textContent).not.toContain("PMS Settings");
   expect(host.textContent).not.toContain("More");
@@ -199,9 +199,9 @@ it("opens and closes the organization dialog", async () => {
       )
     );
     await act(() =>
-      [...host.querySelectorAll("button")].find((button) => button.textContent === "Add Organization")!.click()
+      [...host.querySelectorAll("button")].find((button) => button.textContent === "Add Organisation")!.click()
     );
-    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Add Organization");
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Add Organisation");
     expect(host.querySelector("[data-open]")?.getAttribute("data-open")).toBe("false");
     await act(() => [...host.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!.click());
     expect(host.querySelector('[role="dialog"]')).toBeNull();
@@ -239,6 +239,6 @@ it("respects disabled workspace creation and falls back outside a workspace", ()
       <UserMenuRoot />
     </MemoryRouter>
   );
-  expect(host.textContent).not.toContain("Add Organization");
+  expect(host.textContent).not.toContain("Add Organisation");
   expect(host.querySelector('a[href="/settings/profile/general/"]')).not.toBeNull();
 });

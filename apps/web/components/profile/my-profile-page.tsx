@@ -181,7 +181,7 @@ function ProfileOrganizations({ organizations, userId }: { organizations: IWorks
   return (
     <section aria-labelledby="profile-organizations-title" className="rounded-xl border border-subtle bg-surface-1">
       <h2 id="profile-organizations-title" className="px-4 py-3 text-14 font-semibold">
-        Organizations
+        Organisations
       </h2>
       <ul className="px-4">
         {organizations.map((organization) => {
@@ -214,7 +214,7 @@ function ProfileOrganizations({ organizations, userId }: { organizations: IWorks
           );
         })}
       </ul>
-      {!organizations.length && <p className="px-4 pb-4 text-13 text-secondary">No organizations yet.</p>}
+      {!organizations.length && <p className="px-4 pb-4 text-13 text-secondary">No organisations yet.</p>}
     </section>
   );
 }

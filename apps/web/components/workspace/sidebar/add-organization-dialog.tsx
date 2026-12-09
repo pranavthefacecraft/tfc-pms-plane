@@ -51,24 +51,24 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
         setCreated(organization);
       }
       const profile = await updateUserProfile({ last_workspace_id: organization.id });
-      if (!profile) throw new Error("Could not update the active organization.");
-      setToast({ type: "success", title: "Organization created" });
+      if (!profile) throw new Error("Could not update the active organisation.");
+      setToast({ type: "success", title: "Organisation created" });
       router.push(`/${organization.slug}`);
       onClose();
     } catch (cause) {
-      console.error("Organization creation or opening failed", cause);
+      console.error("Organisation creation or opening failed", cause);
       const serverError =
         cause && typeof cause === "object" && "error" in cause && typeof cause.error === "string"
-          ? cause.error.replaceAll("Workspace", "Organization")
+          ? cause.error.replaceAll("Workspace", "Organisation")
           : undefined;
       const slugConflict = cause && typeof cause === "object" && "slug" in cause;
       setError(
         organization
-          ? "The organization was created, but could not be opened. Retry or open it directly."
+          ? "The organisation was created, but could not be opened. Retry or open it directly."
           : serverError ||
               (slugConflict
-                ? "This organization URL is already in use. If an earlier attempt succeeded, contact your administrator."
-                : "Could not confirm organization creation. Please retry; your draft is retained.")
+                ? "This organisation URL is already in use. If an earlier attempt succeeded, contact your administrator."
+                : "Could not confirm organisation creation. Please retry; your draft is retained.")
       );
     } finally {
       pending.current = false;
@@ -81,7 +81,7 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
       <DialogContent size="sm">
         <div className="p-6">
           <div className="flex items-center justify-between">
-            <DialogTitle>Add Organization</DialogTitle>
+            <DialogTitle>Add Organisation</DialogTitle>
             <button type="button" aria-label="Close" disabled={busy} onClick={onClose}>
               <X className="size-4" />
             </button>
@@ -94,13 +94,13 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
             }}
           >
             <label htmlFor="organization-name" className="block text-13 font-medium">
-              Organization Name
+              Organisation Name
             </label>
             <input
               id="organization-name"
               required
               maxLength={80}
-              placeholder="Enter Organization Name"
+              placeholder="Enter Organisation Name"
               className="mt-3 w-full rounded-lg border border-subtle bg-surface-1 px-4 py-3 text-14 focus:border-[#135DDD] focus:outline-none"
               value={name}
               disabled={busy || Boolean(created)}
@@ -111,7 +111,7 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
             />
             {name && validation !== true && (
               <p role="alert" className="mt-2 text-12 text-danger-primary">
-                {typeof validation === "string" ? validation.replaceAll("Workspace", "Organization") : "Invalid name."}
+                {typeof validation === "string" ? validation.replaceAll("Workspace", "Organisation") : "Invalid name."}
               </p>
             )}
             {error && (
@@ -119,7 +119,7 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
                 {error}{" "}
                 {created && (
                   <a href={`/${created.slug}`} className="underline">
-                    Open organization
+                    Open organisation
                   </a>
                 )}
               </p>
@@ -139,7 +139,7 @@ export function AddOrganizationDialog({ onClose }: { onClose: () => void }) {
                 variant="primary"
                 size="md"
                 stretch="auto"
-                label={created ? "Retry opening" : "Create Organization"}
+                label={created ? "Retry opening" : "Create Organisation"}
                 loading={busy}
                 disabled={busy || (!created && validation !== true)}
               />

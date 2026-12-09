@@ -73,7 +73,7 @@ export const AllOrganizationProjects = observer(function AllOrganizationProjects
     <div className="h-full overflow-y-auto p-4 md:p-6">
       <PageHead title="All Projects - Clevdex" />
       <h1 className="text-24 font-semibold">All Projects</h1>
-      <p className="mt-1 text-13 text-secondary">Projects across your organizations.</p>
+      <p className="mt-1 text-13 text-secondary">Projects across your organisations.</p>
       <input
         type="search"
         aria-label="Search all projects"

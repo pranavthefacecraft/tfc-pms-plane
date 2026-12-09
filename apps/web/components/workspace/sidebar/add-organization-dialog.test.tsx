@@ -65,7 +65,7 @@ async function submit() {
 it("validates the name and creates an organization with a valid unique slug", async () => {
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
   await enterName("Bad <name>");
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Organization name cannot");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Organisation name cannot");
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
   await enterName("  Société Generale  ");
   mocks.create.mockImplementation(async ({ slug }: { slug: string }) => ({ id: "new-id", slug }));
@@ -93,7 +93,7 @@ it("retries opening a created organization without creating another one", async 
   mocks.create.mockResolvedValue({ id: "new-id", slug: "new-team" });
   mocks.update.mockResolvedValueOnce(undefined);
   await submit();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("organization was created");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("organisation was created");
   expect(host.querySelector('a[href="/new-team"]')).not.toBeNull();
   expect(host.querySelector("input")?.disabled).toBe(true);
   await submit();

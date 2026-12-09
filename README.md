@@ -251,11 +251,12 @@ existing sign-out flow and displays an error notification if sign-out fails.
 Logout text and icons use `#D50000`.
 The Home navigation entry and dashboard breadcrumb are labeled Activity with a
 pulse icon. Activity uses blue text and icon on hover/selection with the existing
-light-blue sidebar highlight; its route and dashboard functionality are unchanged.
+light-blue sidebar highlight. The sidebar Activity link opens the existing
+`/<workspace>/all-accounts-activity/` feed, not the workspace dashboard.
 The dashboard Activity/Manage widgets header row is temporarily hidden, with
 its component and widget-settings actions retained. The sidebar Activity link
 and dashboard widgets remain visible.
-Activity now opens with Overview, Today's Activity, and a navigable
+The workspace dashboard at `/<workspace>/` opens with Overview, Today's Activity, and a navigable
 Monday-first Day/Week/Month calendar. These sections show the current user's private
 personal tasks and assigned project tasks; existing dashboard widgets remain below.
 When Today's Activity is empty, workspace admins and members see **Let's Get Started**
@@ -761,8 +762,8 @@ a draft or successful save status; this edition has no separate draft workflow.
 
 ### All Accounts Activity
 
-The profile popup's **All accounts activity** link opens
-`/<workspace>/all-accounts-activity`. Account buttons filter personal notifications
+The sidebar's **Activity** link opens `/<workspace>/all-accounts-activity/`.
+Account buttons filter personal notifications
 across accessible PMS workspaces, including mentions and read notifications.
 Cards are newest first, grouped by date in the user's personal time zone, with
 real task, whiteboard and workspace-message links. The page reuses existing
