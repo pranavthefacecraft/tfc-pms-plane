@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useState, useEffect } from "react";
+import { useContext, useState, useEffect } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
@@ -23,6 +23,7 @@ import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useInstance } from "@/hooks/store/use-instance";
 import { OutOfOfficeDialog, OutOfOfficeStatus } from "./out-of-office";
 import { AddOrganizationDialog } from "./add-organization-dialog";
+import { WorkspaceNavigationContext } from "@/lib/workspace-navigation";
 
 export const UserMenuRoot = observer(function UserMenuRoot({ showInitial = false }: { showInitial?: boolean }) {
   // states
@@ -32,7 +33,10 @@ export const UserMenuRoot = observer(function UserMenuRoot({ showInitial = false
   // store hooks
   const { toggleAnySidebarDropdown } = useAppTheme();
   const { data: currentUser } = useUser();
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace: routeWorkspace, workspaces } = useWorkspace();
+  const navigationSlug = useContext(WorkspaceNavigationContext);
+  const currentWorkspace =
+    routeWorkspace || Object.values(workspaces ?? {}).find((workspace) => workspace.slug === navigationSlug);
   const { config } = useInstance();
   const userInitial = Array.from(
     currentUser?.first_name?.trim() || currentUser?.display_name?.trim() || currentUser?.email?.trim() || ""

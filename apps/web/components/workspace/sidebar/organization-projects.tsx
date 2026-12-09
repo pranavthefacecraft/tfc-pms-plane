@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Building2, ChevronDown, Folder, LockKeyhole, Plus } from "lucide-react";
 import useSWR from "swr";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
@@ -12,6 +12,7 @@ import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser } from "@/hooks/store/user";
 import { orderedOrganizations, useOrganizationProjects } from "@/hooks/use-organization-projects";
 import { SidebarProjectIcon } from "./sidebar-project-icon";
+import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
 export function OrganizationProjectsError({ retry }: { retry: () => void }) {
   return (
@@ -166,7 +167,7 @@ function CompactOrganizationGroup({
 export const OrganizationProjects = observer(function OrganizationProjects({ compact = false }: { compact?: boolean }) {
   const { workspaces, ensurePersonalWorkspace } = useWorkspace();
   const { data: user } = useUser();
-  const { workspaceSlug } = useParams();
+  const workspaceSlug = useNavigationWorkspaceSlug();
   const pathname = usePathname();
   const { error, mutate } = useSWR(user ? ["PERSONAL_ORGANIZATION", user.id] : null, ensurePersonalWorkspace, {
     revalidateIfStale: false,

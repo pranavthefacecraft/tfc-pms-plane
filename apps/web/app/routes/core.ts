@@ -49,6 +49,8 @@ export const coreRoutes: RouteConfigEntry[] = [
   // ALL APP ROUTES
   // ========================================================================
   layout("./(all)/layout.tsx", [
+    route("activity", "./(all)/activity/page.tsx"),
+    route(":workspaceSlug/all-accounts-activity", "./(all)/[workspaceSlug]/(projects)/all-accounts-activity/page.tsx"),
     route("shared/notepads/:workspaceSlug/:pageId", "./shared-notepad.tsx"),
     route(
       ":workspaceSlug/tool/shared-whiteboards/:sharedWorkspaceSlug/:pageId",
@@ -74,10 +76,6 @@ export const coreRoutes: RouteConfigEntry[] = [
         route(":workspaceSlug", "./(all)/[workspaceSlug]/(projects)/page.tsx"),
         route(":workspaceSlug/all-projects", "./(all)/[workspaceSlug]/(projects)/all-projects/page.tsx"),
         route(":workspaceSlug/pms-settings/:settingsTab?", "./(all)/[workspaceSlug]/(projects)/pms-settings/page.tsx"),
-        route(
-          ":workspaceSlug/all-accounts-activity",
-          "./(all)/[workspaceSlug]/(projects)/all-accounts-activity/page.tsx"
-        ),
 
         // Active Cycles
         layout("./(all)/[workspaceSlug]/(projects)/active-cycles/layout.tsx", [

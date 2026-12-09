@@ -75,8 +75,9 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
         globalMutate(
           (key) =>
             Array.isArray(key) &&
-            ["my-tasks-list", "personal-tasks", "activity-schedule"].includes(String(key[0])) &&
-            key[1] === task.organization.slug
+            (key[0] === "global-activity" ||
+              (["my-tasks-list", "personal-tasks", "activity-schedule"].includes(String(key[0])) &&
+                key[1] === task.organization.slug))
         ),
       ]);
     } catch (error) {

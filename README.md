@@ -251,14 +251,20 @@ existing sign-out flow and displays an error notification if sign-out fails.
 Logout text and icons use `#D50000`.
 The Home navigation entry and dashboard breadcrumb are labeled Activity with a
 pulse icon. Activity uses blue text and icon on hover/selection with the existing
-light-blue sidebar highlight. The sidebar Activity link opens the existing
-`/<workspace>/all-accounts-activity/` feed, not the workspace dashboard.
+light-blue sidebar highlight. The sidebar Activity link always opens `/activity/`,
+outside any organisation or project. This reuses the existing Overview,
+Today's Activity table, and Day/Week/Month calendar across all accessible
+organisations; it does not display a notifications feed.
 The dashboard Activity/Manage widgets header row is temporarily hidden, with
 its component and widget-settings actions retained. The sidebar Activity link
 and dashboard widgets remain visible.
-The workspace dashboard at `/<workspace>/` opens with Overview, Today's Activity, and a navigable
-Monday-first Day/Week/Month calendar. These sections show the current user's private
-personal tasks and assigned project tasks; existing dashboard widgets remain below.
+The workspace dashboard at `/<workspace>/` retains its scoped Overview and
+Monday-first Day/Week/Month calendar. The global Activity page shows the current
+user's private personal tasks and assigned or self-created project tasks from every
+accessible organisation, with organisation-specific filtering and source-correct
+task links, edits, sharing, and deletion. Workspace-only sidebar links and new
+tasks use Personal by default; creating a project uses Personal or the first
+organisation where the user can create.
 When Today's Activity is empty, workspace admins and members see **Let's Get Started**
 with **Add Task** and **Create Project**, even if projects or future tasks exist.
 Loading and error states remain distinct, and guests are not offered creation actions.
@@ -760,18 +766,13 @@ Public access still grants existing workspace access, and Viewers cannot edit
 unless explicitly invited as notepad collaborators. Save failures show **Not saved**, not
 a draft or successful save status; this edition has no separate draft workflow.
 
-### All Accounts Activity
+### Global Activity URL
 
-The sidebar's **Activity** link opens `/<workspace>/all-accounts-activity/`.
-Account buttons filter personal notifications
-across accessible PMS workspaces, including mentions and read notifications.
-Cards are newest first, grouped by date in the user's personal time zone, with
-real task, whiteboard and workspace-message links. The page reuses existing
-permission-checked workspace notification APIs and loads older activity in batches.
-Archived notifications and snoozed reminders stay in each workspace's inbox.
-Loading failures show Retry instead of claiming that there is no activity.
-This is not a team-wide audit log; external Clevdex bookings are not connected.
-Viewing the feed does not mark notifications read.
+The sidebar's **Activity** link opens `/activity/` from every organisation and
+project. The old `/<workspace>/all-accounts-activity/` URL redirects to that global
+overview; its notifications-feed page is no longer exposed. Notifications remain
+available in each organisation's inbox. Loading failures in any organisation show
+Retry instead of claiming that there is no activity.
 
 ### Project List
 

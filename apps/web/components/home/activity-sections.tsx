@@ -14,7 +14,7 @@ import {
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
 import { sortTasks, SortMenu } from "@/components/common/task-sort";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
-import { dateKey, taskCalendarDate } from "./activity-overview.helpers";
+import { activityOrganisationName, dateKey, taskCalendarDate } from "./activity-overview.helpers";
 import { ActivityFilter } from "./activity-filter";
 import { defaultActivityFilter, matchesActivityFilter } from "./activity-overview.helpers";
 
@@ -75,7 +75,7 @@ function CalendarTask({
       <span className={`flex items-start gap-1 ${task.completed ? "line-through" : ""}`}>
         {task.completed && <Check className="mt-0.5 size-3 shrink-0" aria-label="Completed" />}
         <span className="line-clamp-2 break-words">
-          {task.personal ? "Personal" : workspaceName} · {task.name}
+          {activityOrganisationName(task, workspaceName)} · {task.name}
         </span>
       </span>
     </button>
@@ -165,7 +165,7 @@ function ActivityTaskRow({
       <td className="px-2 py-3 text-12">
         <span className={`block truncate ${task.personal ? "text-[#B65B27]" : "text-[#9147FF]"}`}>
           <span aria-hidden="true">● </span>
-          {task.personal ? "Personal" : workspaceName}
+          {activityOrganisationName(task, workspaceName)}
         </span>
       </td>
       <td className="px-2 py-3">
@@ -236,6 +236,7 @@ export function TodayActivity({
   emptyActivityActions,
   today,
   workspaceName,
+  workspaces,
   renderAssigneePicker,
 }: TaskSectionProps &
   TaskActions & {
@@ -243,6 +244,7 @@ export function TodayActivity({
     emptyActivityActions?: ReactNode;
     today: string;
     workspaceName: string;
+    workspaces?: { slug: string; name: string }[];
     renderAssigneePicker: (task: TOverviewTask) => ReactNode;
   }) {
   const [filter, setFilter] = useState(defaultActivityFilter);
@@ -252,7 +254,7 @@ export function TodayActivity({
     sort === "organization"
       ? // oxlint-disable-next-line unicorn/no-array-sort -- sort a fresh copy; the web target lacks toSorted.
         filteredTasks.sort((a, b) =>
-          (a.personal ? "Personal" : workspaceName).localeCompare(b.personal ? "Personal" : workspaceName)
+          activityOrganisationName(a, workspaceName).localeCompare(activityOrganisationName(b, workspaceName))
         )
       : sortTasks(filteredTasks, sort, today, (task) => ({
           name: task.name,
@@ -267,7 +269,7 @@ export function TodayActivity({
         </h2>
         {!emptyActivityActions && (
           <div className="flex items-center gap-2">
-            <ActivityFilter workspaceName={workspaceName} value={filter} onApply={setFilter} />
+            <ActivityFilter workspaceName={workspaceName} workspaces={workspaces} value={filter} onApply={setFilter} />
             {tasks.length > 0 && <SortMenu value={sort} onChange={setSort} options={activitySortOptions} compact />}
           </div>
         )}

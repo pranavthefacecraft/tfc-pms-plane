@@ -29,6 +29,11 @@ const state = vi.hoisted(() => ({
   invite: vi.fn(),
   toast: vi.fn(),
   canCreate: true,
+  workspaces: {
+    personal: { id: "personal-space", slug: "personal-space", name: "Personal", role: 20, is_personal: true },
+    team: { id: "team", slug: "team", name: "Team Space", role: 20, is_personal: false },
+    other: { id: "other", slug: "other", name: "Other Team", role: 15, is_personal: false },
+  },
   currentTime: new Date("2026-10-30T12:00:00Z"),
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
@@ -43,7 +48,7 @@ vi.mock("@/hooks/store/use-member", () => ({
   }),
 }));
 vi.mock("@/hooks/store/use-workspace", () => ({
-  useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Team Space" }) }),
+  useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Team Space" }), workspaces: state.workspaces }),
 }));
 vi.mock("@/hooks/store/use-project", () => ({
   useProject: () => ({ fetchProjectDetails: vi.fn() }),
@@ -119,7 +124,11 @@ vi.mock("@/components/profile/create-task-button", () => ({
   ),
 }));
 vi.mock("@/components/profile/personal-task-dialog", () => ({
-  PersonalTaskDialog: ({ task }: { task: TPersonalTask }) => <div role="dialog">{task.name}</div>,
+  PersonalTaskDialog: ({ task, workspaceSlug }: { task: TPersonalTask; workspaceSlug: string }) => (
+    <div role="dialog" data-workspace={workspaceSlug}>
+      {task.name}
+    </div>
+  ),
 }));
 vi.mock("@/components/project/create-project-modal", () => ({
   CreateProjectModal: ({ onClose }: { onClose: () => void }) => (
@@ -173,6 +182,7 @@ beforeEach(() => {
   // oxlint-disable-next-line no-extend-native -- JSDOM lacks the Web Animations API used by the menu.
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   state.canCreate = true;
+  state.workspaces.other.role = 15;
   state.currentTime = new Date("2026-10-30T12:00:00Z");
   state.personal.mockResolvedValue([]);
   state.schedule.mockResolvedValue({ results: [] });
@@ -205,11 +215,11 @@ function CacheActions() {
     </>
   );
 }
-async function render(withCacheActions = false) {
+async function render(withCacheActions = false, workspaceSlug: string | undefined = "team") {
   await act(async () => {
     root.render(
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-        <ActivityOverview workspaceSlug="team" />
+        <ActivityOverview workspaceSlug={workspaceSlug === "global" ? undefined : workspaceSlug} />
         {withCacheActions && <CacheActions />}
       </SWRConfig>
     );
@@ -218,6 +228,62 @@ async function render(withCacheActions = false) {
 function button(label: string) {
   return Array.from(host.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
 }
+
+it("reuses the overview and calendar globally, retaining each task's organisation when opened", async () => {
+  state.personal.mockImplementation((slug: string) => Promise.resolve(slug === "personal-space" ? [personal] : []));
+  state.schedule.mockImplementation((slug: string) =>
+    Promise.resolve({ results: slug === "personal-space" ? [] : [{ ...project, name: `${slug} task` }] })
+  );
+  await render(false, "global");
+  const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
+  expect(host.querySelectorAll('section[aria-label="Overview"]')).toHaveLength(1);
+  expect(host.textContent).toContain("User's Calendar");
+  expect(host.textContent).not.toContain("All Accounts Activity");
+  expect(table.textContent).toContain("Team Space");
+  expect(table.textContent).toContain("Other Team");
+  for (const slug of ["personal-space", "team", "other"]) {
+    expect(state.activity).toHaveBeenCalledWith(slug, "2026-10-30");
+    expect(state.schedule).toHaveBeenCalledWith(slug, "2026-10-26", "2026-11-01");
+  }
+  await act(() => button("other task")?.click());
+  expect(state.peek).toHaveBeenCalledWith({
+    workspaceSlug: "other",
+    projectId: "project",
+    issueId: "assigned",
+  });
+  await act(() => button("Private task")?.click());
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("personal-space");
+});
+
+it("filters the global overview by organisation without filtering the calendar", async () => {
+  state.schedule.mockImplementation((slug: string) =>
+    Promise.resolve({ results: slug === "personal-space" ? [] : [{ ...project, name: `${slug} task` }] })
+  );
+  await render(false, "global");
+  await filterAction("Filter");
+  const popup = document.querySelector('[aria-label="Filter Activity"]')!;
+  const label = Array.from(popup.querySelectorAll("label")).find((item) => item.textContent === "Other Team")!;
+  await act(() => label.querySelector<HTMLInputElement>("input")!.click());
+  await filterAction("Apply");
+  const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
+  expect(table.textContent).toContain("team task");
+  expect(table.textContent).not.toContain("other task");
+  expect(host.querySelector('[aria-label="Friday, 30 October 2026"]')?.textContent).toContain("other task");
+});
+
+it("reports a failed organisation fetch globally and retries without claiming the overview is empty", async () => {
+  state.schedule.mockImplementation((slug: string) =>
+    slug === "other" ? Promise.reject(new Error("offline")) : Promise.resolve({ results: [] })
+  );
+  await render(false, "global");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load your tasks");
+  expect(host.textContent).not.toContain("Let's Get Started");
+  state.schedule.mockResolvedValue({ results: [] });
+  await act(() => button("Retry")?.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).toContain("Let's Get Started");
+});
 
 it("renders the Figma sections and genuine empty states", async () => {
   await render();

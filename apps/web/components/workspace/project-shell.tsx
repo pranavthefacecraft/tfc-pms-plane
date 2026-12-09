@@ -6,6 +6,7 @@
 
 import { observer } from "mobx-react";
 import type { ReactNode } from "react";
+import { useParams } from "next/navigation";
 import { ProjectsAppPowerKProvider } from "@/components/power-k/projects-app-provider";
 import { TopNavigationRoot } from "@/components/navigation/top-navigation-root";
 import { useAppTheme } from "@/hooks/store/use-app-theme";
@@ -14,6 +15,7 @@ import { ExtendedProjectSidebar } from "@/app/(all)/[workspaceSlug]/(projects)/e
 
 export const ProjectShell = observer(function ProjectShell({ children }: { children: ReactNode }) {
   const { sidebarCollapsed } = useAppTheme();
+  const { workspaceSlug } = useParams();
 
   return (
     <>
@@ -22,7 +24,7 @@ export const ProjectShell = observer(function ProjectShell({ children }: { child
         <div id="full-screen-portal" className="absolute inset-0 w-full" />
         <div className="relative flex size-full overflow-hidden">
           <ProjectAppSidebar />
-          <ExtendedProjectSidebar />
+          {workspaceSlug && <ExtendedProjectSidebar />}
           <main className="bg-pms-content relative isolate flex h-full min-w-0 flex-1 flex-col overflow-hidden dark:bg-surface-1">
             <TopNavigationRoot showWorkspaceMenu={false} showSidebarToggle={!!sidebarCollapsed} />
             <div className="relative flex min-h-0 flex-1 flex-col">

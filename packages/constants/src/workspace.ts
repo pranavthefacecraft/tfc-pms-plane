@@ -232,7 +232,7 @@ export const WORKSPACE_SIDEBAR_STATIC_NAVIGATION_ITEMS: Record<string, IWorkspac
   home: {
     key: "home",
     labelTranslationKey: "home.title",
-    href: `/all-accounts-activity/`,
+    href: `/activity/`,
     access: [EUserWorkspaceRoles.ADMIN, EUserWorkspaceRoles.MEMBER, EUserWorkspaceRoles.GUEST],
     highlight: (pathname: string, url: string) => pathname === url,
   },

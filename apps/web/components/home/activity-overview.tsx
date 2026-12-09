@@ -28,27 +28,48 @@ import {
 import { ActivityCalendar, TodayActivity } from "./activity-sections";
 import { ActivityAssigneePicker } from "./activity-assignee-picker";
 import { ActivityTaskActionDialog } from "./activity-task-action-dialog";
+import { useGlobalActivity } from "./use-global-activity";
 
 const taskService = new MyTasksService();
-function useActivityTasks(workspaceSlug: string, user: IUser, canCreate: boolean, days: Date[], today: string) {
+function useActivityTasks(
+  workspaceSlug: string | undefined,
+  user: IUser,
+  canCreate: boolean,
+  days: Date[],
+  today: string
+) {
   const start = dateKey(days[0]);
   const end = dateKey(days[days.length - 1]);
-  const personal = useSWR(canCreate ? personalTasksKey(workspaceSlug, user.id) : null, () =>
-    personalTaskService.list(workspaceSlug)
+  const personal = useSWR(
+    workspaceSlug && canCreate ? personalTasksKey(workspaceSlug, user.id) : null,
+    workspaceSlug ? () => personalTaskService.list(workspaceSlug) : null
   );
-  const schedule = useSWR(["activity-schedule", workspaceSlug, user.id, start, end], () =>
-    taskService.schedule(workspaceSlug, start, end)
+  const schedule = useSWR(
+    workspaceSlug ? ["activity-schedule", workspaceSlug, user.id, start, end] : null,
+    workspaceSlug ? () => taskService.schedule(workspaceSlug, start, end) : null
   );
-  const activity = useSWR(["activity-schedule", workspaceSlug, user.id, "today", today], () =>
-    taskService.activity(workspaceSlug, today)
+  const activity = useSWR(
+    workspaceSlug ? ["activity-schedule", workspaceSlug, user.id, "today", today] : null,
+    workspaceSlug ? () => taskService.activity(workspaceSlug, today) : null
   );
   const personalTasks = canCreate ? (personal.data ?? []) : [];
   const personalPending = canCreate && !personal.data && !personal.error;
   const personalError = canCreate && Boolean(personal.error);
   return {
-    personal,
-    schedule,
-    activity,
+    refresh: () => Promise.all([personal.mutate(), schedule.mutate(), activity.mutate()]),
+    updateAssignees: async (task: TOverviewTask, assigneeIds: string[]) => {
+      const update = (response: typeof activity.data) =>
+        response && {
+          ...response,
+          results: response.results.map((item) =>
+            item.id === task.project?.id ? { ...item, assignee_ids: assigneeIds } : item
+          ),
+        };
+      await Promise.all([
+        activity.mutate(update, { revalidate: false }),
+        schedule.mutate(update, { revalidate: false }),
+      ]);
+    },
     calendarTasks: overviewTasks(personalTasks, schedule.data?.results ?? [], user.user_timezone),
     todayTasks: overviewTasks(personalTasks, activity.data?.results ?? [], user.user_timezone).filter((task) =>
       taskActiveToday(task, today, user.user_timezone)
@@ -64,36 +85,44 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   workspaceSlug,
   user,
 }: {
-  workspaceSlug: string;
+  workspaceSlug?: string;
   user: IUser;
 }) {
   const { allowPermissions } = useUserPermissions();
   const { mutate } = useSWRConfig();
   const { getUserDetails } = useMember();
-  const { getWorkspaceBySlug } = useWorkspace();
-  const workspaceName = getWorkspaceBySlug(workspaceSlug)?.name || workspaceSlug;
+  const { getWorkspaceBySlug, workspaces } = useWorkspace();
+  const organizations = Object.values(workspaces ?? {});
+  const creationWorkspace =
+    organizations.find((workspace) => workspace.is_personal && workspace.role >= 15) ||
+    organizations.find((workspace) => workspace.role >= 15);
+  const creationSlug = workspaceSlug || creationWorkspace?.slug;
+  const workspaceName = workspaceSlug ? getWorkspaceBySlug(workspaceSlug)?.name || workspaceSlug : "All organisations";
   const { currentTime } = useCurrentTime();
   const { peekIssue, setPeekIssue } = useIssueDetail();
   const today = zonedDateKey(currentTime, user.user_timezone);
   const [anchor, setAnchor] = useState<Date | null>(null);
   const [view, setView] = useState<TCalendarView>("week");
-  const [editing, setEditing] = useState<TPersonalTask | null>(null);
+  const [editing, setEditing] = useState<{ task: TPersonalTask; workspaceSlug: string } | null>(null);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [taskAction, setTaskAction] = useState<{ task: TOverviewTask; action: "share" | "delete" } | null>(null);
-  const canCreate = allowPermissions(
-    [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
-    EUserPermissionsLevel.WORKSPACE,
-    workspaceSlug
-  );
+  const canCreate = workspaceSlug
+    ? allowPermissions(
+        [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+        EUserPermissionsLevel.WORKSPACE,
+        workspaceSlug
+      )
+    : Boolean(creationWorkspace);
   const calendarAnchor = anchor ?? parseISO(today);
   const days = calendarDays(calendarAnchor, view);
   const includesToday = days.some((day) => dateKey(day) === today);
-  const data = useActivityTasks(workspaceSlug, user, canCreate, days, today);
+  const scopedData = useActivityTasks(workspaceSlug, user, canCreate, days, today);
+  const globalData = useGlobalActivity(workspaceSlug ? undefined : organizations, user, days, today);
+  const data = workspaceSlug ? scopedData : globalData;
   const activityTasks = data.todayTasks.filter((task) => {
     const due = (task.personal ?? task.project).target_date;
     return due !== null && due <= today;
   });
-  const { personal, schedule, activity } = data;
   const calendarDisabled =
     data.todayTasks.length === 0 &&
     !days.some((day) => data.calendarTasks.some((task) => taskCalendarDate(task) === dateKey(day))) &&
@@ -103,21 +132,25 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
     !data.scheduleError;
   const showEmptyActivityActions =
     canCreate && !data.activityLoading && !data.activityError && activityTasks.length === 0;
-  const { mutate: refreshSchedule } = schedule;
-  const { mutate: refreshActivity } = activity;
+  const { refresh } = data;
   const wasPeekOpen = useRef(false);
   useEffect(() => {
     if (peekIssue) wasPeekOpen.current = true;
     else if (wasPeekOpen.current) {
       wasPeekOpen.current = false;
-      void refreshSchedule();
-      void refreshActivity();
+      void refresh();
     }
-  }, [peekIssue, refreshSchedule, refreshActivity]);
+  }, [peekIssue, refresh]);
 
+  const taskWorkspaceSlug = (task: TOverviewTask) => {
+    const slug = task.workspaceSlug || workspaceSlug;
+    if (!slug) throw new Error("Activity task is missing its organisation.");
+    return slug;
+  };
   const openTask = (task: TOverviewTask) => {
-    if (task.personal) setEditing(task.personal);
-    else setPeekIssue({ workspaceSlug, projectId: task.project.project_id, issueId: task.project.id });
+    const slug = taskWorkspaceSlug(task);
+    if (task.personal) setEditing({ task: task.personal, workspaceSlug: slug });
+    else setPeekIssue({ workspaceSlug: slug, projectId: task.project.project_id, issueId: task.project.id });
   };
 
   return (
@@ -129,41 +162,31 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         tasks={activityTasks}
         today={today}
         workspaceName={workspaceName}
+        workspaces={workspaceSlug ? undefined : organizations.filter((workspace) => !workspace.is_personal)}
         renderAssigneePicker={(task) =>
           task.project && (
             <ActivityAssigneePicker
-              workspaceSlug={workspaceSlug}
+              workspaceSlug={taskWorkspaceSlug(task)}
               task={task.project}
               disabled={
                 !allowPermissions(
                   [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
                   EUserPermissionsLevel.PROJECT,
-                  workspaceSlug,
+                  taskWorkspaceSlug(task),
                   task.project.project_id
                 )
               }
               onUpdated={async (assigneeIds) => {
                 if (assigneeIds) {
-                  const update = (response: typeof activity.data) =>
-                    response && {
-                      ...response,
-                      results: response.results.map((item) =>
-                        item.id === task.project.id ? { ...item, assignee_ids: assigneeIds } : item
-                      ),
-                    };
-                  await Promise.all([
-                    activity.mutate(update, { revalidate: false }),
-                    schedule.mutate(update, { revalidate: false }),
-                  ]);
+                  await data.updateAssignees(task, assigneeIds);
                 }
                 await Promise.all([
-                  activity.mutate(),
-                  schedule.mutate(),
+                  data.refresh(),
                   mutate(
                     (key) =>
                       typeof key === "string" &&
-                      (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
-                        key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`))
+                      (key.startsWith(`HOME_MY_TASKS_${taskWorkspaceSlug(task)}_`) ||
+                        key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${taskWorkspaceSlug(task)}_`))
                   ),
                 ]);
               }}
@@ -171,10 +194,10 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
           )
         }
         emptyActivityActions={
-          showEmptyActivityActions ? (
+          showEmptyActivityActions && creationSlug ? (
             <>
               <ProfileCreateTaskButton
-                workspaceSlug={workspaceSlug}
+                workspaceSlug={creationSlug}
                 userId={user.id}
                 label="Add Task"
                 className="rounded-full! bg-[#135DDD]!"
@@ -199,7 +222,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
             allowPermissions(
               [EUserPermissions.ADMIN],
               EUserPermissionsLevel.PROJECT,
-              workspaceSlug,
+              taskWorkspaceSlug(task),
               task.project.project_id
             )
           )
@@ -220,8 +243,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         error={data.activityError}
         onOpenTask={openTask}
         onRetry={() => {
-          void activity.mutate();
-          void personal.mutate();
+          void data.refresh();
         }}
       />
       <ActivityCalendar
@@ -237,9 +259,9 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         disabled={calendarDisabled}
         onOpenTask={openTask}
         createAction={
-          canCreate ? (
+          canCreate && creationSlug ? (
             <ProfileCreateTaskButton
-              workspaceSlug={workspaceSlug}
+              workspaceSlug={creationSlug}
               userId={user.id}
               label="New schedule"
               scheduleDate={today}
@@ -248,9 +270,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
           ) : undefined
         }
         onRetry={() => {
-          void schedule.mutate();
-          if (includesToday) void activity.mutate();
-          void personal.mutate();
+          void data.refresh();
         }}
         onNavigate={(direction) =>
           setAnchor(
@@ -265,17 +285,17 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         }}
         onViewChange={setView}
       />
-      {createProjectOpen && (
-        <CreateProjectModal isOpen workspaceSlug={workspaceSlug} onClose={() => setCreateProjectOpen(false)} />
+      {createProjectOpen && creationSlug && (
+        <CreateProjectModal isOpen workspaceSlug={creationSlug} onClose={() => setCreateProjectOpen(false)} />
       )}
       {editing && (
         <PersonalTaskDialog
-          key={editing.id}
-          workspaceSlug={workspaceSlug}
-          task={editing}
+          key={`${editing.workspaceSlug}:${editing.task.id}`}
+          workspaceSlug={editing.workspaceSlug}
+          task={editing.task}
           onClose={() => setEditing(null)}
-          onSaved={(saved) => {
-            void personal.mutate((tasks) => tasks?.map((task) => (task.id === saved.id ? saved : task)));
+          onSaved={() => {
+            void data.refresh();
           }}
         />
       )}
@@ -284,17 +304,15 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
           key={`${taskAction.action}-${taskAction.task.key}`}
           task={taskAction.task}
           action={taskAction.action}
-          workspaceSlug={workspaceSlug}
+          workspaceSlug={taskWorkspaceSlug(taskAction.task)}
           onClose={() => setTaskAction(null)}
           onDeleted={() => {
-            void personal.mutate();
-            void schedule.mutate();
-            void activity.mutate();
+            void data.refresh();
             void mutate(
               (key) =>
                 typeof key === "string" &&
-                (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
-                  key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`))
+                (key.startsWith(`HOME_MY_TASKS_${taskWorkspaceSlug(taskAction.task)}_`) ||
+                  key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${taskWorkspaceSlug(taskAction.task)}_`))
             );
           }}
         />
@@ -303,7 +321,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   );
 });
 
-export const ActivityOverview = observer(function ActivityOverview({ workspaceSlug }: { workspaceSlug: string }) {
+export const ActivityOverview = observer(function ActivityOverview({ workspaceSlug }: { workspaceSlug?: string }) {
   const { data: user } = useUser();
   return user ? <ActivityOverviewContent key={user.id} workspaceSlug={workspaceSlug} user={user} /> : null;
 });

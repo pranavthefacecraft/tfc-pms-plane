@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Popover, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { Popover as BasePopover } from "@base-ui/react/popover";
@@ -16,6 +16,7 @@ import { Grid2X2, NotebookTabs, SquarePen, Video } from "lucide-react";
 import { SidebarNavItem } from "@/components/sidebar/sidebar-navigation";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
+import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
 const TOOL_ITEMS = [
   { key: "recorder", label: "Recorder", path: "tool/recorder", icon: Video, tile: "bg-[#FDE8E8] text-[#B42318]" },
@@ -30,7 +31,7 @@ const TOOL_ITEMS = [
 ];
 
 export const SidebarToolMenu = observer(function SidebarToolMenu({ compact = false }: { compact?: boolean }) {
-  const { workspaceSlug } = useParams();
+  const workspaceSlug = useNavigationWorkspaceSlug();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { toggleSidebar, isExtendedSidebarOpened, toggleExtendedSidebar } = useAppTheme();

@@ -5,13 +5,14 @@
  */
 
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { SidebarNavItem } from "@/components/sidebar/sidebar-navigation";
+import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
 export function PMSSettingsLink({ compact = false }: { compact?: boolean }) {
-  const { workspaceSlug } = useParams();
+  const workspaceSlug = useNavigationWorkspaceSlug();
   const pathname = usePathname();
   const href = `/${workspaceSlug}/pms-settings`;
   const active = pathname === href || pathname.startsWith(`${href}/`);

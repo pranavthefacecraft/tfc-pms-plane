@@ -6,7 +6,7 @@
 
 // components
 import { observer } from "mobx-react";
-import { useParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { TopNavPowerK } from "@/components/navigation";
 import { UserMenuRoot } from "@/components/workspace/sidebar/user-menu-root";
@@ -17,6 +17,7 @@ import useSWR from "swr";
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
 import { TopNavCreateMenu } from "./create-menu";
 import { AppSidebarToggleButton } from "@/components/sidebar/sidebar-toggle-button";
+import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
 export const TopNavigationRoot = observer(function TopNavigationRoot({
   showWorkspaceMenu = true,
@@ -26,7 +27,7 @@ export const TopNavigationRoot = observer(function TopNavigationRoot({
   showSidebarToggle?: boolean;
 }) {
   // router
-  const { workspaceSlug } = useParams();
+  const workspaceSlug = useNavigationWorkspaceSlug();
   const pathname = usePathname();
 
   // store hooks

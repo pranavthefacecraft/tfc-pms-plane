@@ -20,7 +20,7 @@ type TActivityFilterKey =
   | (typeof activityFilterGroups)[keyof typeof activityFilterGroups][number][0]
   | "personal"
   | "company";
-export type TActivityFilter = Record<TActivityFilterKey, boolean>;
+export type TActivityFilter = Record<TActivityFilterKey, boolean> & Partial<Record<`workspace:${string}`, boolean>>;
 export const defaultActivityFilter: TActivityFilter = {
   pms: true,
   clevdex: true,
@@ -35,16 +35,24 @@ export const isActivityFilterActive = (filter: TActivityFilter) => Object.values
 // Activity currently contains only PMS tasks; Clevdex and non-task types are reserved for future sources.
 export function matchesActivityFilter(task: TOverviewTask, filter: TActivityFilter) {
   if (!filter.pms || !filter.task) return false;
-  return task.personal ? filter.personal : filter.company;
+  return task.personal || task.personalWorkspace
+    ? filter.personal
+    : filter.company && (!task.workspaceSlug || filter[`workspace:${task.workspaceSlug}`] !== false);
 }
 export type TOverviewTask = {
   key: string;
+  workspaceSlug?: string;
+  workspaceName?: string;
+  personalWorkspace?: boolean;
   name: string;
   start_date: string | null;
   target_date: string | null;
   completed_at: string | null;
   completed: boolean;
 } & ({ personal: TPersonalTask; project?: never } | { project: TScheduledProjectTask; personal?: never });
+
+export const activityOrganisationName = (task: TOverviewTask, workspaceName: string) =>
+  task.personal || task.personalWorkspace ? "Personal" : task.workspaceName || workspaceName;
 
 export const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
 

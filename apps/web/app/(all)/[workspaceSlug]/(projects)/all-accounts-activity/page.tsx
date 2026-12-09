@@ -1,10 +1,9 @@
-import { ContentWrapper } from "@/components/core/content-wrapper";
-import { AccountsActivity } from "@/components/activity/accounts-activity";
+import { redirect } from "react-router";
 
-export default function AccountsActivityPage() {
-  return (
-    <ContentWrapper>
-      <AccountsActivity />
-    </ContentWrapper>
-  );
+export function clientLoader() {
+  throw redirect("/activity/");
+}
+
+export default function LegacyActivityPage() {
+  return null;
 }

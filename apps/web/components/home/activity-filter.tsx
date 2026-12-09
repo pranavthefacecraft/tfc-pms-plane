@@ -25,7 +25,7 @@ function FilterSection({
           <input
             type="checkbox"
             className="size-4 shrink-0 cursor-pointer rounded accent-[#135DDD]"
-            checked={draft[key]}
+            checked={draft[key] !== false}
             onChange={() => onToggle(key)}
           />
           <span className="truncate">{label}</span>
@@ -37,17 +37,19 @@ function FilterSection({
 
 export function ActivityFilter({
   workspaceName,
+  workspaces,
   value,
   onApply,
 }: {
   workspaceName: string;
+  workspaces?: { slug: string; name: string }[];
   value: TActivityFilter;
   onApply: (value: TActivityFilter) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const active = isActivityFilterActive(value);
-  const toggle = (key: TFilterKey) => setDraft((current) => ({ ...current, [key]: !current[key] }));
+  const toggle = (key: TFilterKey) => setDraft((current) => ({ ...current, [key]: current[key] === false }));
   return (
     <Popover
       open={open}
@@ -82,7 +84,9 @@ export function ActivityFilter({
             title="Organisation"
             options={[
               ["personal", "Personal"],
-              ["company", workspaceName],
+              ...(workspaces
+                ? workspaces.map(({ slug, name }): [TFilterKey, string] => [`workspace:${slug}`, name])
+                : ([["company", workspaceName]] as const)),
             ]}
             draft={draft}
             onToggle={toggle}

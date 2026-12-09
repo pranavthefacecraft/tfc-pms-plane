@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 // plane imports
 import type { IWorkspaceSidebarNavigationItem } from "@plane/constants";
@@ -22,6 +22,7 @@ import { useUser, useUserPermissions } from "@/hooks/store/user";
 import { useWorkspaceNavigationPreferences } from "@/hooks/use-navigation-preferences";
 // plane web imports
 import { getSidebarNavigationItemIcon } from "@/components/workspace/sidebar/helper";
+import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
 type Props = {
   compact?: boolean;
@@ -38,7 +39,7 @@ export const SidebarItemBase = observer(function SidebarItemBase({
 }: Props) {
   const { t } = useTranslation();
   const pathname = usePathname();
-  const { workspaceSlug } = useParams();
+  const workspaceSlug = useNavigationWorkspaceSlug();
   const { allowPermissions } = useUserPermissions();
   const { isWorkspaceItemPinned } = useWorkspaceNavigationPreferences();
   const { data } = useUser();
@@ -67,7 +68,11 @@ export const SidebarItemBase = observer(function SidebarItemBase({
   if (!isPinned && !staticItems.includes(item.key)) return null;
 
   const itemHref =
-    item.key === "your_work" && data?.id ? joinUrlPath(slug, item.href, data?.id) : joinUrlPath(slug, item.href);
+    item.key === "home"
+      ? item.href
+      : item.key === "your_work" && data?.id
+        ? joinUrlPath(slug, item.href, data?.id)
+        : joinUrlPath(slug, item.href);
   const icon = getSidebarNavigationItemIcon(item.key);
   const isActivity = item.key === "home";
   const isActive = item.highlight(pathname, itemHref);
