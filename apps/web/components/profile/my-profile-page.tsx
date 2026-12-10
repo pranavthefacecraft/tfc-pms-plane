@@ -13,6 +13,7 @@ import { useCurrentTime } from "@/hooks/use-current-time";
 import { useMyProfileTasks, useMyRecentProjects } from "@/hooks/use-my-profile";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
+import { FrequentCollaborators } from "./frequent-collaborators";
 
 function ProfileLoadState({ failed, retry }: { failed: boolean; retry?: () => void }) {
   return failed ? (
@@ -235,7 +236,7 @@ export const MyProfilePage = observer(function MyProfilePage({ workspaceSlug }: 
   return (
     <main aria-label="My Profile" className="bg-pms-content h-full overflow-y-auto px-5 py-6 md:px-8 dark:bg-surface-1">
       <PageHead title={`${name} - My Profile`} />
-      <div className="mx-auto max-w-[1200px]">
+      <div className="w-full">
         <Link
           href={`/${workspaceSlug}`}
           className="mb-5 inline-flex items-center gap-1.5 text-12 text-accent-primary hover:underline"
@@ -274,6 +275,7 @@ export const MyProfilePage = observer(function MyProfilePage({ workspaceSlug }: 
             <ProfileRecentProjects organizations={organizations} userId={user.id} />
           </div>
           <aside aria-label="Profile memberships" className="min-w-0 space-y-4">
+            <FrequentCollaborators organizations={organizations} userId={user.id} />
             <ProfileOrganizations organizations={organizations} userId={user.id} />
             <section aria-labelledby="profile-teams-title" className="rounded-xl border border-subtle bg-surface-1">
               <h2 id="profile-teams-title" className="px-4 py-3 text-14 font-semibold">

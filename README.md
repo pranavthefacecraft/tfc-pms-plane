@@ -313,7 +313,9 @@ the page filters and search (by file, link or task name) narrow the list. Person
 tasks have no attachments, so they contribute no files.
 Personal tasks are only editable by their owner. Existing assigned/created/subscribed/activity profile routes remain;
 the original self-profile Summary is available with `?view=summary`. Other users'
-profile pages retain their original layout.
+profile pages retain their original layout. The self-profile's Frequent collaborators
+card combines organisations and ranks people by the number of tasks assigned to
+both them and the current user. Inviting teammates requires choosing an organisation.
 Today's Activity includes tasks due today and unfinished overdue tasks in the
 user's timezone, plus tasks due on or before today that were completed today.
 Overdue due dates appear in red. Its task table shows the task and project name, blue assignee

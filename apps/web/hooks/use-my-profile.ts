@@ -40,8 +40,8 @@ async function organizationTasks(organization: IWorkspace): Promise<TProfileTask
   ];
 }
 
-export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) {
-  const result = useSWR(
+export function useMyProfileTaskData(organizations: IWorkspace[], userId?: string) {
+  return useSWR(
     userId ? ["my-profile-tasks", userId, organizations.map(({ id, slug, role }) => [id, slug, role])] : null,
     async () => {
       const groups = await Promise.all(organizations.map(organizationTasks));
@@ -53,6 +53,10 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
       ]);
     }
   );
+}
+
+export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) {
+  const result = useMyProfileTaskData(organizations, userId);
   const { mutate: globalMutate } = useSWRConfig();
   const pending = useRef(new Set<string>());
   const [busy, setBusy] = useState(new Set<string>());

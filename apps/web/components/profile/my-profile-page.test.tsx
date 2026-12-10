@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   assigned: vi.fn(),
   personal: vi.fn(),
   recent: vi.fn(),
+  members: vi.fn(),
   update: vi.fn(),
   patch: vi.fn(),
   toast: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("@/services/workspace-my-tasks.service", () => ({
 vi.mock("@/services/workspace.service", () => ({
   WorkspaceService: class {
     fetchWorkspaceRecents = state.recent;
+    fetchWorkspaceMembers = state.members;
   },
 }));
 vi.mock("@/services/issue/issue.service", () => ({
@@ -94,6 +96,9 @@ const visit = (id: string, name: string, visitedAt: string) => ({
   visited_at: visitedAt,
   entity_data: { id, name },
 });
+const member = (id: string, display_name: string) => ({
+  member: { id, display_name, first_name: display_name, last_name: "", avatar_url: "", is_bot: false },
+});
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
@@ -121,6 +126,7 @@ beforeEach(() => {
   );
   state.update.mockResolvedValue({});
   state.patch.mockResolvedValue({});
+  state.members.mockResolvedValue([]);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -152,6 +158,7 @@ async function click(label: string) {
 it("renders real profile data, memberships, tasks and recent project links in the supplied card layout", async () => {
   await render();
   expect(host.querySelector("h1")?.textContent).toBe("Maya Patel");
+  expect(host.querySelector('main[aria-label="My Profile"] > div')?.className).toBe("w-full");
   expect(host.textContent).toContain("Operations Manager");
   expect(host.textContent).toContain("maya@example.com");
   expect(host.querySelector('a[href="/settings/profile/general/"]')?.textContent).toContain("Edit Profile");
@@ -172,6 +179,61 @@ it("renders real profile data, memberships, tasks and recent project links in th
   expect(host.textContent).toContain("Team management is not available yet.");
   expect(state.personal).not.toHaveBeenCalledWith("guest");
   expect(host.querySelector<HTMLButtonElement>('[aria-label="Complete Guest task"]')?.disabled).toBe(true);
+});
+
+it("ranks shared task collaborators across organisations and offers an organisation choice for invitations", async () => {
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "team"
+      ? [
+          { ...task, assignee_ids: ["me", "lee", "sam"] },
+          { ...task, id: "another", assignee_ids: ["me", "lee", "lee"] },
+          { ...task, id: "third", assignee_ids: ["me", "lee"] },
+        ]
+      : slug === "guest"
+        ? [{ ...task, id: "guest-task", assignee_ids: ["me", "sam"] }]
+        : []
+  );
+  state.members.mockImplementation(async (slug: string) =>
+    slug === "team" ? [member("lee", "Lee"), member("sam", "Sam")] : [member("sam", "Sam")]
+  );
+  await render();
+  const section = host.querySelector('section[aria-labelledby="profile-collaborators-title"]')!;
+  expect(Array.from(section.querySelectorAll("li"), (item) => item.lastElementChild?.textContent)).toEqual([
+    "Lee",
+    "Sam",
+  ]);
+  expect(state.members).not.toHaveBeenCalledWith("personal");
+  await click("Invite teammates");
+  expect(section.textContent).toContain("Choose an organisation");
+  expect(section.querySelector('a[href="/team/pms-settings/teammates/"]')).not.toBeNull();
+  expect(section.querySelector('a[href="/guest/pms-settings/teammates/"]')).toBeNull();
+  expect(section.querySelector('a[href="/personal/pms-settings/teammates/"]')).toBeNull();
+});
+
+it("shows collaborator loading failures and retries without pretending there are no collaborators", async () => {
+  state.assigned.mockResolvedValue([{ ...task, assignee_ids: ["me", "lee"] }]);
+  state.members.mockRejectedValueOnce(new Error("Offline"));
+  await render();
+  const section = host.querySelector('section[aria-labelledby="profile-collaborators-title"]')!;
+  expect(section.querySelector('[role="alert"]')?.textContent).toContain("Could not load collaborators");
+  expect(section.textContent).not.toContain("No shared assigned tasks yet.");
+  await act(() => section.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(section.textContent).toContain("No collaborators available to display.");
+});
+
+it("expands and collapses the collaborator list", async () => {
+  const people = ["a", "b", "c", "d", "e"];
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "team" ? [{ ...task, assignee_ids: ["me", ...people] }] : []
+  );
+  state.members.mockResolvedValue(people.map((id) => member(id, `Member ${id}`)));
+  await render();
+  const section = host.querySelector('section[aria-labelledby="profile-collaborators-title"]')!;
+  expect(section.querySelectorAll("li")).toHaveLength(4);
+  await click("Show more");
+  expect(section.querySelectorAll("li")).toHaveLength(5);
+  await click("Show fewer");
+  expect(section.querySelectorAll("li")).toHaveLength(4);
 });
 
 it("completes and reopens tasks in their own organizations using the existing APIs", async () => {
