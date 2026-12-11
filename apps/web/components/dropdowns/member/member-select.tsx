@@ -24,6 +24,8 @@ type MemberSelectWebCommonProps = {
   testId?: string;
   /** Project whose members are offered. Omit it for the workspace roster. */
   projectId?: string;
+  /** Source workspace for a project outside the current route. */
+  workspaceSlug?: string;
   /**
    * A bounded, explicit set of member ids to offer instead of the project / workspace roster,
    * client-filtered by the search box.
@@ -73,6 +75,7 @@ export type MemberSelectWebProps = MemberSelectWebCommonProps &
 export const MemberSelect = observer(function MemberSelect(props: MemberSelectWebProps) {
   const {
     projectId,
+    workspaceSlug: sourceWorkspaceSlug,
     memberIds,
     excludeIds,
     variant,
@@ -89,7 +92,7 @@ export const MemberSelect = observer(function MemberSelect(props: MemberSelectWe
   } = props;
   // router params
   const { workspaceSlug } = useParams();
-  const slug = workspaceSlug?.toString();
+  const slug = sourceWorkspaceSlug ?? workspaceSlug?.toString();
   // store hooks
   const {
     getUserDetails,

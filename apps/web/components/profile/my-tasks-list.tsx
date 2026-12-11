@@ -2,18 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { setToast } from "@plane/blocks/toast";
-import { renderFormattedDate } from "@plane/utils";
-import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
 import { zonedDateKey } from "@/components/home/activity-overview.helpers";
 import { customFields } from "@/components/projects/custom-fields/service";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
-import { useUserPermissions } from "@/hooks/store/user";
+import { useUserPermissions, useUserProfile } from "@/hooks/store/user";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { IssueService } from "@/services/issue/issue.service";
 import { personalTaskError, personalTaskService } from "@/services/personal-task.service";
 import { projectTaskListKey } from "@/services/project/project-task-list.service";
 import { addDays } from "./my-tasks-filters.helpers";
-import { TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
+import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
 import { PersonalTaskDialog } from "./personal-task-dialog";
 
 const issueService = new IssueService();
@@ -66,6 +64,7 @@ export function MyTasksList({
   const { peekIssue, setPeekIssue } = useIssueDetail();
   const { mutate } = useSWRConfig();
   const { fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
+  const { data: profile } = useUserProfile();
   const [collapsed, setCollapsed] = useState<Set<GroupId>>(new Set());
   const [editing, setEditing] = useState<TProfileTask | null>(null);
   const [opening, setOpening] = useState(false);
@@ -213,10 +212,50 @@ export function MyTasksList({
                     <td
                       className={`px-2 py-2 text-12 ${task.due && task.due <= today && !task.completed ? "text-danger-primary" : "text-secondary"}`}
                     >
-                      {task.due === today ? "Today" : task.due ? renderFormattedDate(task.due) : "Set due date"}
+                      <TaskDueDateCell
+                        task={task}
+                        today={today}
+                        canEdit={
+                          task.organization.role >= 15 &&
+                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                        }
+                        busy={busy.has(task.key) || updating.has(task.key)}
+                        weekStartsOn={profile?.start_of_the_week}
+                        onChange={(target_date) =>
+                          void updateProperty(task, () =>
+                            task.personal
+                              ? personalTaskService.update(task.organization.slug, task.personal.id, { target_date })
+                              : issueService.patchIssue(
+                                  task.organization.slug,
+                                  task.project.project_id,
+                                  task.project.id,
+                                  {
+                                    target_date,
+                                  }
+                                )
+                          )
+                        }
+                      />
                     </td>
                     <td className="px-2 py-2">
-                      <CollaboratorAvatars ids={task.project?.assignee_ids ?? [userId]} />
+                      <TaskAssigneesCell
+                        task={task}
+                        userId={userId}
+                        canEdit={
+                          task.organization.role >= 15 &&
+                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                        }
+                        busy={busy.has(task.key) || updating.has(task.key)}
+                        onAdd={(memberId) => {
+                          const project = task.project;
+                          if (project)
+                            void updateProperty(task, () =>
+                              issueService.patchIssue(task.organization.slug, project.project_id, project.id, {
+                                assignee_ids: [...project.assignee_ids, memberId],
+                              })
+                            );
+                        }}
+                      />
                     </td>
                     <td className="truncate px-2 py-2 text-12">
                       <span className={task.organization.is_personal ? "text-[#C45716]" : "text-[#9855FF]"}>

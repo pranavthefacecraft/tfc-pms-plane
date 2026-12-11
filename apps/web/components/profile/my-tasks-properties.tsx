@@ -1,5 +1,7 @@
 import { useState } from "react";
+import type { ComponentProps } from "react";
 import useSWR from "swr";
+import { Plus } from "lucide-react";
 import {
   Menu,
   MenuContent,
@@ -10,7 +12,11 @@ import {
   MenuTrigger,
 } from "@makeplane/propel/components/menu";
 import type { TIssuePriorities } from "@plane/types";
+import { DateSelect } from "@plane/blocks/property-select";
+import { getDate, renderFormattedDate, renderFormattedPayloadDate } from "@plane/utils";
+import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
 import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
+import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { customFields } from "@/components/projects/custom-fields/service";
 import { PRIORITY_LABELS, taskPriorityColors, taskStatusColors } from "@/components/projects/project-list.helpers";
 import type { TProfileTask } from "@/hooks/use-my-profile";
@@ -27,6 +33,82 @@ const PERSONAL_STATUSES = [
 ] as const satisfies readonly { id: TPersonalTaskStatus; name: string }[];
 
 const badge = "inline-flex min-h-6 items-center rounded-md px-2 text-12 font-medium";
+
+export function TaskDueDateCell({
+  task,
+  today,
+  canEdit,
+  busy,
+  weekStartsOn,
+  onChange,
+}: {
+  task: TProfileTask;
+  today: string;
+  canEdit: boolean;
+  busy: boolean;
+  weekStartsOn: ComponentProps<typeof DateSelect>["weekStartsOn"];
+  onChange: (date: string | null) => void;
+}) {
+  if (!canEdit) return task.due === today ? "Today" : task.due ? renderFormattedDate(task.due) : "Set due date";
+  return (
+    <div role="group" aria-label={`Due date for ${task.name}`}>
+      <DateSelect
+        variant="table-cell"
+        className="w-full cursor-pointer text-12! text-inherit! disabled:cursor-wait"
+        value={getDate(task.due) ?? null}
+        defaultMonth={getDate(today)}
+        minDate={getDate(task.personal?.start_date ?? task.project?.start_date)}
+        placeholder="Set due date"
+        formatToken={task.due === today ? "'Today'" : "MMM dd, yyyy"}
+        disabled={busy}
+        clearable
+        clearLabel="Clear due date"
+        weekStartsOn={weekStartsOn}
+        onChange={(date) => {
+          const next = date ? renderFormattedPayloadDate(date) : null;
+          if (next !== undefined && next !== task.due) onChange(next);
+        }}
+      />
+    </div>
+  );
+}
+
+export function TaskAssigneesCell({
+  task,
+  userId,
+  canEdit,
+  busy,
+  onAdd,
+}: {
+  task: TProfileTask;
+  userId: string;
+  canEdit: boolean;
+  busy: boolean;
+  onAdd: (memberId: string) => void;
+}) {
+  const project = task.project;
+  return (
+    <div className="flex items-center gap-1">
+      <CollaboratorAvatars ids={project?.assignee_ids ?? [userId]} />
+      {project && canEdit && (
+        <MemberSelect
+          workspaceSlug={task.organization.slug}
+          projectId={project.project_id}
+          excludeIds={project.assignee_ids}
+          value={null}
+          onChange={onAdd}
+          variant="icon-sm"
+          placeholder={`Add assignee to ${task.name}`}
+          searchPlaceholder="Name or email"
+          emptyMessage="No additional team members found"
+          emptyTriggerIcon={<Plus aria-hidden="true" className="size-3" />}
+          disabled={busy}
+          className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] p-0 text-[#135DDD] hover:bg-[#DCEAFF] disabled:cursor-wait"
+        />
+      )}
+    </div>
+  );
+}
 
 export function TaskPriorityCell({
   task,

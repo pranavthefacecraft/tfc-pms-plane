@@ -291,12 +291,13 @@ be collapsed; sorting applies within each group. Tasks open and update in their
 source organisation. The other views remain scoped to the current organisation.
 The page includes search, a checkbox Filter panel (Due date: Overdue, Today, Next 7
 days, No due date, Custom date range; Account; Project; Status) applied with Apply
-and cleared with Reset, assignees, editable priority and status, completion/reopen
+and cleared with Reset, editable due dates, project assignees, priority and status, completion/reopen
 actions and the existing task editors. Project statuses use the project's Status
 custom field. Personal statuses are independent of completion and can be No Status,
 On Track, Needs Attention, At Risk, Blocked, On Hold or Completed. Moving a personal
 task with a status requires a matching project status option; otherwise clear the
-status first. Apply API migration `0144_personal_task_status` before using this feature.
+status first. Personal tasks remain private and cannot be assigned to teammates.
+Apply API migration `0144_personal_task_status` before using this feature.
 Assigned tasks are loaded in paginated requests without a 100-task display cap.
 List, Board, Task Calendar, Timeline and Files tabs are implemented. Board columns (To Do, In Progress, Waiting For Review, Done) follow each
 project's Sections: a task's section name (for example "Waiting for review") picks

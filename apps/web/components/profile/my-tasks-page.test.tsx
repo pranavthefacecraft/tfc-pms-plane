@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   permissions: vi.fn(),
   fields: vi.fn(),
   setField: vi.fn(),
+  memberPicker: vi.fn(),
   workspaces: {
     team: { id: "team", slug: "team", name: "Team", role: 20, is_personal: false, created_at: "2026-01-01" },
   } as Record<
@@ -30,6 +31,7 @@ const state = vi.hoisted(() => ({
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@/hooks/store/user", () => ({
   useUser: () => ({ data: { id: "me", display_name: "Maya Patel", user_timezone: "UTC" } }),
+  useUserProfile: () => ({ data: { start_of_the_week: 0 } }),
   useUserPermissions: () => ({
     allowPermissions: () => true,
     fetchUserWorkspaceInfo: state.workspaceInfo,
@@ -42,6 +44,28 @@ vi.mock("@/hooks/use-organization-projects", () => ({
 }));
 vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({ getUserDetails: () => ({ display_name: "Maya Patel" }) }),
+}));
+vi.mock("@/components/dropdowns/member/member-select", () => ({
+  MemberSelect: (props: {
+    workspaceSlug: string;
+    projectId: string;
+    excludeIds: string[];
+    placeholder: string;
+    disabled: boolean;
+    onChange: (id: string) => void;
+  }) => {
+    state.memberPicker(props);
+    return (
+      <button
+        type="button"
+        aria-label={props.placeholder}
+        disabled={props.disabled}
+        onClick={() => props.onChange("colleague")}
+      >
+        +
+      </button>
+    );
+  },
 }));
 vi.mock("@/hooks/store/use-issue-detail", () => ({
   useIssueDetail: () => ({ peekIssue: null, setPeekIssue: state.peek }),
@@ -280,6 +304,95 @@ it("keeps guest project properties read-only", async () => {
   await render();
   expect(host.querySelector('[aria-label^="Set priority for Website Builder"]')).toBeNull();
   expect(host.querySelector('[aria-label^="Set status for Website Builder"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Due date for Website Builder"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Add assignee to Website Builder"]')).toBeNull();
+});
+
+it("sets and clears due dates through the owning task APIs", async () => {
+  state.update.mockImplementation(async (_slug: string, _id: string, data: { target_date?: string | null }) => {
+    state.personal.mockResolvedValue([{ ...personal, target_date: data.target_date ?? null }]);
+  });
+  await render();
+  const personalDate = host.querySelector<HTMLButtonElement>('[aria-label="Due date for Buy supplies"] button');
+  expect(personalDate?.textContent).toBe("Set due date");
+  await act(async () => personalDate?.click());
+  const day = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+    item.getAttribute("aria-label")?.includes("October 29th, 2026")
+  );
+  expect(day?.disabled).toBe(false);
+  await act(async () => day?.click());
+  expect(state.update).toHaveBeenCalledWith("team", "private", { target_date: "2026-10-29" });
+  expect(host.querySelector('tbody[aria-label="Overdue"]')?.textContent).toContain("Buy supplies");
+
+  const projectDate = host.querySelector<HTMLButtonElement>('[aria-label="Due date for Website Builder"] button');
+  await act(async () => projectDate?.click());
+  const beforeStart = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+    item.getAttribute("aria-label")?.includes("October 29th, 2026")
+  );
+  expect(beforeStart?.disabled).toBe(true);
+  const clear = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+    (item) => item.textContent === "Clear due date"
+  );
+  expect(clear).toBeDefined();
+  await act(async () => clear?.click());
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { target_date: null });
+  expect(state.peek).not.toHaveBeenCalled();
+});
+
+it("changes a project due date in its source organisation and reports failures", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.personal.mockResolvedValue([]);
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : []
+  );
+  state.patch.mockRejectedValueOnce(new Error("Cannot change due date"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await render();
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-label="Due date for Other task"] button');
+    await act(async () => trigger?.click());
+    const day = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      item.getAttribute("aria-label")?.includes("October 30th, 2026")
+    );
+    expect(day?.disabled).toBe(false);
+    await act(async () => day?.click());
+    expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { target_date: "2026-10-30" });
+    expect(state.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", message: "Cannot change due date" })
+    );
+    expect(trigger?.textContent).toBe("Today");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("adds a project member without assigning personal tasks or replacing existing assignees", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.personal.mockResolvedValue([personal]);
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : []
+  );
+  await render();
+  expect(host.querySelector('[aria-label="Add assignee to Buy supplies"]')).toBeNull();
+  expect(state.memberPicker).toHaveBeenCalledWith(
+    expect.objectContaining({ workspaceSlug: "other", projectId: "project", excludeIds: ["me"] })
+  );
+  await click("Add assignee to Other task");
+  expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { assignee_ids: ["me", "colleague"] });
 });
 
 it("reports status option loading failures and retries", async () => {
