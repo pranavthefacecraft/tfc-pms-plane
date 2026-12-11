@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   files: vi.fn(),
   workspaceInfo: vi.fn(),
   permissions: vi.fn(),
+  fields: vi.fn(),
+  setField: vi.fn(),
   workspaces: {
     team: { id: "team", slug: "team", name: "Team", role: 20, is_personal: false, created_at: "2026-01-01" },
   } as Record<
@@ -67,6 +69,9 @@ vi.mock("@/services/project/project-section.service", () => ({
   ProjectSectionService: class {
     list = state.sections;
   },
+}));
+vi.mock("@/components/projects/custom-fields/service", () => ({
+  customFields: { list: state.fields, setValue: state.setField },
 }));
 vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
 vi.mock("@/components/issues/peek-overview", () => ({ IssuePeekOverview: () => null }));
@@ -119,6 +124,8 @@ const project: TMyTaskListItem = {
   project_id: "project",
   project_identifier: "WEB",
   project_name: "Website Redesign",
+  project_role: 20,
+  status_name: "On Track",
   assignee_ids: ["me"],
   sequence_id: 1,
   priority: "none",
@@ -161,6 +168,18 @@ beforeEach(() => {
   state.files.mockResolvedValue([]);
   state.update.mockResolvedValue({});
   state.patch.mockResolvedValue({});
+  state.fields.mockResolvedValue([
+    {
+      id: "status-field",
+      name: "Status",
+      field_type: "single_select",
+      options: [
+        { id: "on-track", name: "On Track" },
+        { id: "attention", name: "Needs Attention" },
+      ],
+    },
+  ]);
+  state.setField.mockResolvedValue({});
   state.sections.mockResolvedValue([
     { id: "todo-section", name: "To Do", sort_order: 1 },
     { id: "review", name: "Waiting for review", sort_order: 2 },
@@ -218,6 +237,8 @@ it("renders Figma columns and actual personal/project task data without legacy p
     "Assigned to",
     "Organisation",
     "Projects",
+    "Priority",
+    "Status",
     "Recently Added",
     "Due Today",
   ]);
@@ -229,6 +250,82 @@ it("renders Figma columns and actual personal/project task data without legacy p
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
   await click("Buy supplies");
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Buy supplies");
+});
+
+it("updates personal and project priority and statuses using the owning organisation", async () => {
+  await render();
+  const choose = async (trigger: string, option: string) => {
+    await click(trigger);
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((element) =>
+      element.textContent?.includes(option)
+    );
+    expect(item, option).toBeDefined();
+    await act(async () => item?.click());
+  };
+  await choose("Set priority for Buy supplies: None", "High");
+  expect(state.update).toHaveBeenCalledWith("team", "private", { priority: "high" });
+  await choose("Set priority for Website Builder: None", "Medium");
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { priority: "medium" });
+  await choose("Set status for Buy supplies: No Status", "Needs Attention");
+  expect(state.update).toHaveBeenCalledWith("team", "private", { status: "needs_attention" });
+  await choose("Set status for Website Builder: On Track", "Needs Attention");
+  expect(state.fields).toHaveBeenCalledWith("team", "project");
+  expect(state.setField).toHaveBeenCalledWith("team", "project", "assigned", "status-field", "attention");
+});
+
+it("keeps guest project properties read-only", async () => {
+  state.assigned
+    .mockResolvedValueOnce([{ ...project, project_role: 5 }])
+    .mockResolvedValue([{ ...project, project_role: 5 }]);
+  await render();
+  expect(host.querySelector('[aria-label^="Set priority for Website Builder"]')).toBeNull();
+  expect(host.querySelector('[aria-label^="Set status for Website Builder"]')).toBeNull();
+});
+
+it("reports status option loading failures and retries", async () => {
+  state.fields.mockRejectedValueOnce(new Error("offline"));
+  await render();
+  await click("Set status for Website Builder: On Track");
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Could not load statuses");
+  await act(async () => {
+    [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Retry")?.click();
+  });
+  expect(
+    [...document.body.querySelectorAll('[role="menuitemradio"]')].some((item) => item.textContent === "Needs Attention")
+  ).toBe(true);
+});
+
+it("updates a project status in its own organisation and reports save failures", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : [project]
+  );
+  state.personal.mockResolvedValue([]);
+  state.setField.mockRejectedValueOnce(new Error("Cannot update status"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await render();
+    await click("Set status for Other task: On Track");
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) =>
+      item.textContent?.includes("Needs Attention")
+    );
+    expect(option).toBeDefined();
+    await act(async () => option?.click());
+    expect(state.setField).toHaveBeenCalledWith("other", "project", "other-task", "status-field", "attention");
+    expect(state.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", message: "Cannot update status" })
+    );
+    expect(host.querySelector('[aria-label="Set status for Other task: On Track"]')).not.toBeNull();
+  } finally {
+    log.mockRestore();
+  }
 });
 it("completes personal and assigned project tasks through existing APIs", async () => {
   await render();

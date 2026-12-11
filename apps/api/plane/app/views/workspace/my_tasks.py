@@ -16,7 +16,8 @@ from rest_framework.response import Response
 
 # Module imports
 from plane.app.permissions import ROLE, allow_permission
-from plane.db.models import FileAsset, Issue, IssueLink, State
+from plane.db.models import FileAsset, Issue, IssueLink, ProjectMember, State
+from plane.app.views.project.task_status import task_status_names
 
 from ..base import BaseAPIView
 
@@ -280,12 +281,23 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                     distinct=True,
                     filter=Q(issue_assignee__deleted_at__isnull=True),
                 ),
+                project_role=Subquery(
+                    ProjectMember.objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member=request.user,
+                        is_active=True,
+                    ).values("role")[:1]
+                ),
             )
             fields += [
-                "project_name", "assignee_ids", "section_id", "section_name", "start_date", "created_at", "updated_at"
+                "project_name", "assignee_ids", "section_id", "section_name", "start_date", "created_at",
+                "updated_at", "project_role",
             ]
         results = list(results_queryset.values(*fields)[offset : offset + limit])
         if list_view:
+            status_by_issue = task_status_names(results)
+            for task in results:
+                task["status_name"] = status_by_issue.get(task["id"])
             return Response({"count": selected_queryset.count(), "results": results}, status=status.HTTP_200_OK)
 
         return Response({"tab": tab, "counts": counts, "results": results}, status=status.HTTP_200_OK)

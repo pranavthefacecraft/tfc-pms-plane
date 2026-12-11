@@ -15,6 +15,7 @@ class PersonalTaskSerializer(serializers.ModelSerializer):
             "name",
             "description",
             "priority",
+            "status",
             "start_date",
             "target_date",
             "completed_at",

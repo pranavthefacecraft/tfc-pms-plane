@@ -15,7 +15,9 @@ from plane.app.permissions import ROLE, allow_permission
 from plane.app.serializers.issue import IssueCreateSerializer
 from plane.app.serializers.personal_task import PersonalTaskSerializer
 from plane.app.views.base import BaseAPIView
-from plane.db.models import PersonalTask, Project, ProjectMember, State, Workspace
+from plane.db.models import (
+    IssueCustomFieldValue, PersonalTask, Project, ProjectCustomField, ProjectMember, State, Workspace
+)
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.host import base_host
 
@@ -122,6 +124,27 @@ class MovePersonalTaskEndpoint(BaseAPIView):
             task = get_object_or_404(owned_tasks(request, slug).select_for_update(), pk=pk)
             if task.moved_at is not None:
                 return Response({"error": "This personal task has already been moved."}, status=409)
+            status_field = None
+            status_option = None
+            if task.status:
+                status_field = ProjectCustomField.objects.filter(
+                    project=project, name__iexact="Status", field_type="single_select"
+                ).first()
+                status_name = task.get_status_display()
+                if status_field:
+                    status_option = next(
+                        (
+                            option for option in status_field.options
+                            if option["name"].casefold() == status_name.casefold()
+                        ),
+                        None,
+                    )
+                if not status_option:
+                    return Response(
+                        {"error": f'The project has no "{status_name}" status. '
+                         "Clear the personal status before moving."},
+                        status=400,
+                    )
             groups = (
                 ["completed"]
                 if task.completed_at
@@ -155,6 +178,11 @@ class MovePersonalTaskEndpoint(BaseAPIView):
             )
             serializer.is_valid(raise_exception=True)
             issue = serializer.save()
+            if status_field and status_option:
+                IssueCustomFieldValue.objects.create(
+                    issue=issue, field=status_field, value=status_option["id"],
+                    project=project, workspace=project.workspace,
+                )
             if task.completed_at:
                 type(issue).objects.filter(pk=issue.pk).update(completed_at=task.completed_at)
             task.moved_at = timezone.now()

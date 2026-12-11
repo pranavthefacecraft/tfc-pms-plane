@@ -4,7 +4,10 @@ from datetime import datetime, timezone as datetime_timezone
 import pytest
 from django.utils import timezone
 
-from plane.db.models import Issue, PersonalTask, Project, ProjectMember, State, User, Workspace, WorkspaceMember
+from plane.db.models import (
+    Issue, IssueCustomFieldValue, PersonalTask, Project, ProjectCustomField, ProjectMember, State, User, Workspace,
+    WorkspaceMember,
+)
 
 pytestmark = [pytest.mark.contract, pytest.mark.django_db]
 
@@ -79,6 +82,39 @@ def test_editing_existing_undated_task_does_not_reschedule_it(session_client, ur
     response = session_client.patch(f"{url}{task.id}/", {"name": "Renamed"}, format="json")
     assert response.status_code == 200
     assert response.data["target_date"] is None
+
+
+@pytest.mark.parametrize("value", ["", "on_track", "needs_attention", "at_risk", "blocked", "on_hold", "completed"])
+def test_personal_status_persists_independently_of_completion(session_client, url, value):
+    task = session_client.post(url, {"name": "Status test"}, format="json").data
+    response = session_client.patch(f"{url}{task['id']}/", {"status": value}, format="json")
+    assert response.status_code == 200
+    assert response.data["status"] == value
+    assert response.data["completed_at"] is None
+    assert session_client.get(url).data[0]["status"] == value
+
+
+def test_personal_status_rejects_invalid_values(session_client, url):
+    task = session_client.post(url, {"name": "Status test"}, format="json").data
+    assert session_client.patch(f"{url}{task['id']}/", {"status": "invalid"}, format="json").status_code == 400
+
+
+def test_move_preserves_personal_status_or_refuses_to_lose_it(session_client, url, project, workspace, create_user):
+    task = PersonalTask.objects.create(owner=create_user, workspace=workspace, name="Status", status="on_track")
+    field = ProjectCustomField.objects.get(project=project, name="Status")
+    response = session_client.post(f"{url}{task.id}/move/", {"project_id": str(project.id)}, format="json")
+    assert response.status_code == 201
+    saved = IssueCustomFieldValue.objects.get(issue_id=response.data["id"], field=field)
+    assert next(option["name"] for option in field.options if option["id"] == saved.value) == "On Track"
+
+    field.options = []
+    field.save(update_fields=["options"])
+    other = PersonalTask.objects.create(owner=create_user, workspace=workspace, name="Keep", status="on_track")
+    response = session_client.post(f"{url}{other.id}/move/", {"project_id": str(project.id)}, format="json")
+    assert response.status_code == 400
+    assert "no" in response.data["error"].lower()
+    other.refresh_from_db()
+    assert other.moved_at is None
 
 
 @pytest.mark.parametrize(

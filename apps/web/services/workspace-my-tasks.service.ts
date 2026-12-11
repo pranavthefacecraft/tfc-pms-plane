@@ -34,6 +34,8 @@ export type TMyTasksResponse = {
 };
 export type TMyTaskListItem = TMyTask & {
   project_name: string;
+  project_role?: number;
+  status_name?: string | null;
   created_at?: string;
   updated_at?: string;
   assignee_ids: string[];

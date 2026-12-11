@@ -2,11 +2,14 @@ import { isAxiosError } from "axios";
 import { API_BASE_URL } from "@plane/constants";
 import { APIService } from "@/services/api.service";
 
+export type TPersonalTaskStatus = "" | "on_track" | "needs_attention" | "at_risk" | "blocked" | "on_hold" | "completed";
+
 export type TPersonalTask = {
   id: string;
   name: string;
   description: string;
   priority: "none" | "low" | "medium" | "high" | "urgent";
+  status?: TPersonalTaskStatus;
   start_date: string | null;
   target_date: string | null;
   completed_at: string | null;
@@ -20,6 +23,7 @@ export type TPersonalTaskData = Pick<
 > & {
   is_completed?: boolean;
   stage?: TPersonalTask["stage"];
+  status?: TPersonalTaskStatus;
 };
 export const personalTasksKey = (slug: string, userId: string) => ["personal-tasks", slug, userId];
 export type TSharedPersonalTask = Pick<

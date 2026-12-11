@@ -10,7 +10,10 @@ import pytest
 from django.utils import timezone
 from rest_framework import status
 
-from plane.db.models import FileAsset, Issue, IssueAssignee, IssueLink, Project, ProjectMember, Section, State, User
+from plane.db.models import (
+    FileAsset, Issue, IssueAssignee, IssueCustomFieldValue, IssueLink, Project, ProjectCustomField, ProjectMember,
+    Section, State, User,
+)
 
 TODAY = date(2026, 10, 14)
 
@@ -84,6 +87,25 @@ class TestMyTasks:
         assert results["Reviewed"]["section_name"] == "Waiting for review"
         assert results["Reviewed"]["start_date"] is None
         assert results["Retired task"]["section_name"] is None
+
+    @pytest.mark.django_db
+    def test_list_includes_project_status_and_membership_role(
+        self, session_client, workspace, create_user, project_states
+    ):
+        project, states = project_states
+        issue = _task(project, states["started"], create_user, "With status")
+        _task(project, states["started"], create_user, "Without status")
+        field = ProjectCustomField.objects.get(project=project, name="Status")
+        option = next(option for option in field.options if option["name"] == "On Track")
+        IssueCustomFieldValue.objects.create(
+            issue=issue, field=field, value=option["id"], project=project, workspace=workspace
+        )
+        results = {
+            item["name"]: item for item in session_client.get(_url(workspace.slug, view="list")).json()["results"]
+        }
+        assert results["With status"]["status_name"] == "On Track"
+        assert results["Without status"]["status_name"] is None
+        assert results["With status"]["project_role"] == 20
 
     @pytest.mark.django_db
     @pytest.mark.parametrize("offset", ["bad", "-1"])

@@ -14,12 +14,11 @@ from plane.db.models import (
     FileAsset,
     Issue,
     IssueComment,
-    IssueCustomFieldValue,
     Project,
-    ProjectCustomField,
     ProjectMember,
     State,
 )
+from .task_status import task_status_names
 
 TASK_LIST_LIMIT = 1000
 
@@ -84,6 +83,7 @@ class ProjectTaskListEndpoint(BaseAPIView):
             .order_by("sort_order", "-created_at")
             .values(
                 "id",
+                "project_id",
                 "name",
                 "sequence_id",
                 "priority",
@@ -100,20 +100,9 @@ class ProjectTaskListEndpoint(BaseAPIView):
             )[: TASK_LIST_LIMIT + 1]
         )
         page = results[:TASK_LIST_LIMIT]
-        status_field = ProjectCustomField.objects.filter(
-            project_id=project_id, name__iexact="Status", field_type="single_select"
-        ).first()
-        status_by_issue = {}
-        if status_field and page:
-            options = {option["id"]: option["name"] for option in status_field.options}
-            status_by_issue = {
-                issue_id: options.get(value)
-                for issue_id, value in IssueCustomFieldValue.objects.filter(
-                    field=status_field, issue_id__in=[task["id"] for task in page]
-                ).values_list("issue_id", "value")
-                if isinstance(value, str)
-            }
+        status_by_issue = task_status_names(page)
         for task in page:
+            task.pop("project_id")
             task["section_id"] = task.pop("visible_section_id")
             task["assignee_ids"] = [assignee for assignee in task["assignee_ids"] if assignee is not None]
             task["status_name"] = status_by_issue.get(task["id"])
