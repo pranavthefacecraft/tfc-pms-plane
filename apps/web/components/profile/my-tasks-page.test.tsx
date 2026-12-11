@@ -16,11 +16,27 @@ const state = vi.hoisted(() => ({
   toast: vi.fn(),
   sections: vi.fn(),
   files: vi.fn(),
+  workspaceInfo: vi.fn(),
+  permissions: vi.fn(),
+  workspaces: {
+    team: { id: "team", slug: "team", name: "Team", role: 20, is_personal: false, created_at: "2026-01-01" },
+  } as Record<
+    string,
+    { id: string; slug: string; name: string; role: number; is_personal: boolean; created_at: string }
+  >,
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@/hooks/store/user", () => ({
   useUser: () => ({ data: { id: "me", display_name: "Maya Patel", user_timezone: "UTC" } }),
-  useUserPermissions: () => ({ allowPermissions: () => true }),
+  useUserPermissions: () => ({
+    allowPermissions: () => true,
+    fetchUserWorkspaceInfo: state.workspaceInfo,
+    fetchUserProjectPermissions: state.permissions,
+  }),
+}));
+vi.mock("@/hooks/store/use-workspace", () => ({ useWorkspace: () => ({ workspaces: state.workspaces }) }));
+vi.mock("@/hooks/use-organization-projects", () => ({
+  orderedOrganizations: (workspaces: Record<string, unknown>) => Object.values(workspaces),
 }));
 vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({ getUserDetails: () => ({ display_name: "Maya Patel" }) }),
@@ -124,6 +140,11 @@ let root: ReturnType<typeof createRoot>;
 const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 beforeEach(() => {
   vi.clearAllMocks();
+  state.workspaces = {
+    team: { id: "team", slug: "team", name: "Team", role: 20, is_personal: false, created_at: "2026-01-01" },
+  };
+  state.workspaceInfo.mockResolvedValue({});
+  state.permissions.mockResolvedValue({});
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -194,14 +215,15 @@ it("renders Figma columns and actual personal/project task data without legacy p
   expect(Array.from(host.querySelectorAll("th")).map((item) => item.textContent)).toEqual([
     "Name",
     "Due date",
-    "Collaborators",
+    "Assigned to",
+    "Organisation",
     "Projects",
-    "Status",
+    "Recently Added",
+    "Due Today",
   ]);
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
   expect(host.textContent).toContain("Today");
-  expect(host.textContent).toContain("No due date");
-  expect(host.textContent).toContain("In progress");
+  expect(host.textContent).toContain("Set due date");
   expect(host.textContent).not.toContain("Summary");
   await click("Website Builder");
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
@@ -215,13 +237,64 @@ it("completes personal and assigned project tasks through existing APIs", async 
   await click("Complete Website Builder");
   expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { state_id: "done" });
 });
+
+it("groups dates without losing older undated, future or completed tasks", async () => {
+  state.personal.mockResolvedValue([]);
+  state.assigned.mockResolvedValue([
+    { ...project, id: "recent", name: "Recent", target_date: null, created_at: "2026-10-30T12:00:00Z" },
+    { ...project, id: "old", name: "Undated", target_date: null, created_at: "2026-10-29T12:00:00Z" },
+    { ...project, id: "today", name: "Due today", created_at: "2026-10-31T12:00:00Z" },
+    { ...project, id: "overdue", name: "Late", target_date: "2026-10-30", created_at: "2026-10-31T12:00:00Z" },
+    { ...project, id: "soon", name: "Within week", target_date: "2026-11-07", created_at: "2026-10-01T12:00:00Z" },
+    { ...project, id: "later", name: "Later task", target_date: "2026-11-08", created_at: "2026-10-01T12:00:00Z" },
+    { ...project, id: "done", name: "Finished", state_group: "completed", created_at: "2026-10-31T12:00:00Z" },
+  ]);
+  await render();
+  const contents = (group: string) => host.querySelector(`tbody[aria-label="${group}"]`)?.textContent;
+  expect(contents("Recently Added")).toContain("Recent");
+  expect(contents("Due Today")).toContain("Due today");
+  expect(contents("Overdue")).toContain("Late");
+  expect(contents("Due Soon")).toContain("Within week");
+  expect(contents("Later")).toContain("Later task");
+  expect(contents("No Due Date")).toContain("Undated");
+  expect(contents("Completed")).toContain("Finished");
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(7);
+  await click("Due Today");
+  expect(contents("Due Today")).not.toContain("Due today");
+  await click("Due Today");
+  expect(contents("Due Today")).toContain("Due today");
+});
+
+it("opens and completes tasks in their source organisations", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : [project]
+  );
+  state.personal.mockImplementation(async (slug: string) => (slug === "team" ? [personal] : []));
+  await render();
+  expect(host.textContent).toContain("Other organisation");
+  await click("Other task");
+  expect(state.workspaceInfo).toHaveBeenCalledWith("other");
+  expect(state.permissions).toHaveBeenCalledWith("other");
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
+  await click("Complete Other task");
+  expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { state_id: "done" });
+});
 it("reports load failure separately from an empty list and supports retry", async () => {
-  state.assigned.mockRejectedValueOnce(new Error("offline"));
+  state.assigned.mockRejectedValue(new Error("offline"));
   await render();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load");
   expect(host.textContent).not.toContain("No tasks yet");
+  state.assigned.mockResolvedValue([project]);
   await click("Retry");
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
 });
 it("surfaces failed completion without claiming success", async () => {
   state.update.mockRejectedValue(new Error("Permission denied"));
@@ -260,14 +333,17 @@ async function applyFilters(...labels: string[]) {
   await act(() => apply?.click());
 }
 function rowNames() {
-  return Array.from(host.querySelectorAll("tbody tr")).map((row) => row.textContent ?? "");
+  return Array.from(host.querySelectorAll("tbody tr"))
+    .filter((row) => row.querySelector("td"))
+    .map((row) => row.textContent ?? "");
 }
 
-it("sorts personal and assigned tasks together by last updated and restores their default order", async () => {
+it("sorts tasks within a group and restores their default order", async () => {
+  state.assigned.mockResolvedValue([{ ...project, target_date: "2026-11-01", created_at: "2026-10-31T10:00:00Z" }]);
   await render();
   const taskNames = () =>
     [...host.querySelectorAll("tbody tr td:first-child button:last-child")].map((node) => node.textContent);
-  expect(taskNames()).toEqual(["Buy supplies", "Website Builder"]);
+  expect(taskNames()).toEqual(["Website Builder", "Buy supplies"]);
   const choose = async (label: string) => {
     await click("Sort");
     const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
@@ -276,10 +352,10 @@ it("sorts personal and assigned tasks together by last updated and restores thei
     expect(option).toBeDefined();
     await act(async () => option?.click());
   };
-  await choose("Last updated (newest first)");
-  expect(taskNames()).toEqual(["Website Builder", "Buy supplies"]);
-  await choose("Default order");
+  await choose("Name (A–Z)");
   expect(taskNames()).toEqual(["Buy supplies", "Website Builder"]);
+  await choose("Default order");
+  expect(taskNames()).toEqual(["Website Builder", "Buy supplies"]);
 });
 
 it("filters with checkboxes by account, project and completion and resets", async () => {
@@ -288,7 +364,7 @@ it("filters with checkboxes by account, project and completion and resets", asyn
   expect(checkbox("Overdue")).toBeDefined();
   expect(checkbox("Website Redesign")).toBeDefined();
   await act(() => checkbox("Personal")?.click());
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
   const apply = Array.from(document.querySelectorAll("button")).find((item) => item.textContent === "Apply");
   await act(() => apply?.click());
   expect(host.querySelector('button[aria-label^="Filter"]')?.getAttribute("aria-expanded")).toBe("false");
@@ -310,13 +386,13 @@ it("keeps applied checkboxes, resets them and clears filters from the empty stat
       .find((item) => item.textContent === "Apply")
       ?.click()
   );
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
   expect(host.querySelector('button[aria-label="Filter"]')).not.toBeNull();
 
   await applyFilters("Completed");
   expect(host.textContent).toContain("No matching tasks");
   await click("Clear filters");
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
 });
 
 it("filters by due date checkboxes including a custom range", async () => {
@@ -360,7 +436,7 @@ it("expands search from its icon, searches task names and clears a no-match sear
   });
   expect(host.textContent).toContain("No matching tasks");
   await click("Clear filters");
-  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
   await act(() =>
     host
       .querySelector('[aria-label="Search tasks"]')

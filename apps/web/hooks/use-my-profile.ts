@@ -60,6 +60,18 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
   const { mutate: globalMutate } = useSWRConfig();
   const pending = useRef(new Set<string>());
   const [busy, setBusy] = useState(new Set<string>());
+  const refresh = async (workspaceSlug: string) => {
+    await Promise.all([
+      result.mutate(),
+      globalMutate(
+        (key) =>
+          Array.isArray(key) &&
+          (key[0] === "global-activity" ||
+            (["my-tasks-list", "personal-tasks", "activity-schedule"].includes(String(key[0])) &&
+              key[1] === workspaceSlug))
+      ),
+    ]);
+  };
   const toggle = async (task: TProfileTask) => {
     if (pending.current.has(task.key)) return;
     pending.current.add(task.key);
@@ -74,16 +86,7 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
           state_id: stateId,
         });
       }
-      await Promise.all([
-        result.mutate(),
-        globalMutate(
-          (key) =>
-            Array.isArray(key) &&
-            (key[0] === "global-activity" ||
-              (["my-tasks-list", "personal-tasks", "activity-schedule"].includes(String(key[0])) &&
-                key[1] === task.organization.slug))
-        ),
-      ]);
+      await refresh(task.organization.slug);
     } catch (error) {
       console.error("Profile task update failed", error);
       setToast({
@@ -96,7 +99,7 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
       setBusy(new Set(pending.current));
     }
   };
-  return { ...result, busy, toggle };
+  return { ...result, busy, toggle, refresh };
 }
 
 export function useMyRecentProjects(organizations: IWorkspace[], userId?: string) {

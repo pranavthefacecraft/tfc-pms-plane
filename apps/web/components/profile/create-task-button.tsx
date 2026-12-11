@@ -32,6 +32,7 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
     void mutate(
       (key) =>
         (Array.isArray(key) && key[0] === "global-activity") ||
+        (Array.isArray(key) && key[0] === "my-profile-tasks") ||
         (Array.isArray(key) &&
           ["activity-schedule", "my-tasks-list"].includes(String(key[0])) &&
           key[1] === workspaceSlug) ||
