@@ -203,6 +203,26 @@ it("opens Add task as a side panel and retains personal-task saving", async () =
   expect(host.querySelector('[role="dialog"]')).toBeNull();
 });
 
+it.each(["2026-10-30", null])("creates a task with the group due date %s", async (defaultDueDate) => {
+  await render(
+    <ProfileCreateTaskButton
+      workspaceSlug="workspace"
+      userId="me"
+      label="Add Task"
+      appearance="link"
+      defaultDueDate={defaultDueDate}
+    />
+  );
+  await click("Add Task");
+  expect(host.querySelector('[data-presentation="side-panel"]')).not.toBeNull();
+  await change(host.querySelector<HTMLInputElement>("input[required]")!, "Group task");
+  await submit();
+  expect(state.create).toHaveBeenCalledWith(
+    "workspace",
+    expect.objectContaining({ name: "Group task", target_date: defaultDueDate })
+  );
+});
+
 it("opens the calendar action as a schedule dialog", async () => {
   await render(
     <ProfileCreateTaskButton workspaceSlug="workspace" userId="me" label="New schedule" scheduleDate="2026-10-30" />

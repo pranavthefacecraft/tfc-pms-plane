@@ -441,7 +441,9 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               <MyTasksList
                 rows={listRows}
                 today={today}
+                workspaceSlug={workspaceSlug}
                 userId={user.id}
+                canCreate={canEditPersonal}
                 busy={allTasks.busy}
                 filtered={filtered}
                 reset={reset}

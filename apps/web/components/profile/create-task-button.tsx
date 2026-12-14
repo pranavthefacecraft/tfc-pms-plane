@@ -16,14 +16,16 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
   appearance = "button",
   ariaLabel,
   scheduleDate,
+  defaultDueDate,
 }: {
   workspaceSlug: string;
   userId: string;
   label?: string;
   className?: string;
-  appearance?: "button" | "inline";
+  appearance?: "button" | "inline" | "link";
   ariaLabel?: string;
   scheduleDate?: string;
+  defaultDueDate?: string | null;
 }) {
   const [personalTaskOpen, setPersonalTaskOpen] = useState(false);
   const { mutate } = useSWRConfig();
@@ -42,12 +44,16 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
     );
   return (
     <>
-      {appearance === "inline" ? (
+      {appearance !== "button" ? (
         <button
           type="button"
           aria-label={ariaLabel}
           onClick={() => setPersonalTaskOpen(true)}
-          className="flex w-full items-center justify-center gap-1.5 rounded bg-white py-1.5 text-12 text-[#135DDD] hover:bg-[#EEF4FF] focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none"
+          className={
+            appearance === "link"
+              ? "inline-flex items-center gap-1 text-12 font-medium text-[#135DDD] hover:underline focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none"
+              : "flex w-full items-center justify-center gap-1.5 rounded bg-white py-1.5 text-12 text-[#135DDD] hover:bg-[#EEF4FF] focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none"
+          }
         >
           <AddOutline className="size-3.5" />
           {label ?? t("add_work_item")}
@@ -68,7 +74,13 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
         <NewTaskPanel
           workspaceSlug={workspaceSlug}
           schedule={scheduleDate !== undefined}
-          defaults={scheduleDate !== undefined ? { target_date: scheduleDate, priority: "none" } : undefined}
+          defaults={
+            scheduleDate !== undefined
+              ? { target_date: scheduleDate, priority: "none" }
+              : defaultDueDate !== undefined
+                ? { target_date: defaultDueDate }
+                : undefined
+          }
           onClose={() => setPersonalTaskOpen(false)}
           onSaved={(task) => {
             if (task)

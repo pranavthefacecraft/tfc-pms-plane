@@ -288,7 +288,8 @@ and assigned project tasks across accessible organisations. Both List and Board
 use fixed date groups: Overdue, Due Today, Due Soon (1–3 days), Later (more than
 3 days), and No Due Date. All tasks, including completed tasks, are grouped by
 due date in the user's timezone. List groups can be collapsed; sorting applies within
-each group. Tasks open and update in their
+each group. Each expanded group offers Add Task with a matching due date preselected.
+Tasks open and update in their
 source organisation. The other views remain scoped to the current organisation.
 The page includes search, a checkbox Filter panel (Due date: Overdue, Today, Next 7
 days, No due date, Custom date range; Account; Project; Status) applied with Apply

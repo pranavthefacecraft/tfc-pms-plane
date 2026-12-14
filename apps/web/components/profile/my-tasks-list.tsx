@@ -9,16 +9,19 @@ import type { TProfileTask } from "@/hooks/use-my-profile";
 import { IssueService } from "@/services/issue/issue.service";
 import { personalTaskError, personalTaskService } from "@/services/personal-task.service";
 import { projectTaskListKey } from "@/services/project/project-task-list.service";
-import { TASK_DATE_GROUPS, taskDateGroup } from "./my-tasks-board.helpers";
+import { TASK_DATE_GROUPS, dateForTaskGroup, taskDateGroup } from "./my-tasks-board.helpers";
 import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
 import { PersonalTaskDialog } from "./personal-task-dialog";
+import { ProfileCreateTaskButton } from "./create-task-button";
 
 const issueService = new IssueService();
 export function MyTasksList({
   rows,
   today,
+  workspaceSlug,
   userId,
+  canCreate,
   busy,
   filtered,
   reset,
@@ -27,7 +30,9 @@ export function MyTasksList({
 }: {
   rows: TProfileTask[];
   today: string;
+  workspaceSlug: string;
   userId: string;
+  canCreate: boolean;
   busy: Set<string>;
   filtered: boolean;
   reset: () => void;
@@ -296,6 +301,20 @@ export function MyTasksList({
                     </td>
                   </tr>
                 ))}
+              {!collapsed.has(group.id) && canCreate && (
+                <tr className="border-b border-subtle bg-surface-1">
+                  <td colSpan={7} className="px-3 py-2 pl-7">
+                    <ProfileCreateTaskButton
+                      workspaceSlug={workspaceSlug}
+                      userId={userId}
+                      label="Add Task"
+                      appearance="link"
+                      ariaLabel={`Add task in ${group.label}`}
+                      defaultDueDate={dateForTaskGroup(group.id, today)}
+                    />
+                  </td>
+                </tr>
+              )}
             </tbody>
           ))}
         </table>
