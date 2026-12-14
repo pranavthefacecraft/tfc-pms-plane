@@ -18,7 +18,6 @@ import type { TaskSortOrder } from "@/components/common/task-sort";
 import { zonedDateKey } from "@/components/home/activity-overview.helpers";
 import { IssueService } from "@/services/issue/issue.service";
 import { MyTasksService } from "@/services/workspace-my-tasks.service";
-import { ProjectSectionService } from "@/services/project/project-section.service";
 import { personalTaskError, personalTaskService, personalTasksKey } from "@/services/personal-task.service";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import { ProfileCreateTaskButton } from "./create-task-button";
@@ -30,12 +29,11 @@ import { MyTasksFiles } from "./my-tasks-files";
 import { MyTasksList } from "./my-tasks-list";
 import { TaskFilters } from "./my-tasks-filters";
 import { EMPTY_FILTERS, filterCount, matchesTaskFilters } from "./my-tasks-filters.helpers";
-import { boardColumnLabel, projectMovePatch } from "./my-tasks-board.helpers";
-import type { TBoardColumn, TaskRow, TTimelineDates } from "./my-tasks-board.helpers";
+import { dateForTaskGroup } from "./my-tasks-board.helpers";
+import type { TTaskDateGroup, TaskRow, TTimelineDates } from "./my-tasks-board.helpers";
 
 const taskService = new MyTasksService();
 const issueService = new IssueService();
-const sectionService = new ProjectSectionService();
 
 function useMyTasks(workspaceSlug: string) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -120,7 +118,9 @@ function useMyTasks(workspaceSlug: string) {
   const refresh = async () => {
     await globalMutate((key) =>
       Array.isArray(key)
-        ? ["personal-tasks", "my-tasks-list", "activity-schedule"].includes(String(key[0])) && key[1] === workspaceSlug
+        ? key[0] === "my-profile-tasks" ||
+          (["personal-tasks", "my-tasks-list", "activity-schedule"].includes(String(key[0])) &&
+            key[1] === workspaceSlug)
         : typeof key === "string" &&
           (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
             key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`))
@@ -146,17 +146,20 @@ function useMyTasks(workspaceSlug: string) {
       });
     }
   };
-  const move = (row: TaskRow, column: TBoardColumn) =>
-    runUpdate(row, `Moved to ${boardColumnLabel(column)}`, async () => {
+  const canMove = (row: TaskRow) =>
+    canEditPersonal && (Boolean(row.personal) || (row.project?.project_role ?? 0) >= 15);
+  const move = (row: TaskRow, column: TTaskDateGroup) =>
+    runUpdate(row, "Task rescheduled", async () => {
+      if (!canMove(row)) throw new Error("You do not have permission to change this task.");
+      const target_date = dateForTaskGroup(column, today);
+      const start = row.personal?.start_date ?? row.project?.start_date;
+      if (target_date && start && target_date < start)
+        throw new Error("Due date must be on or after the task's start date.");
       if (row.personal) {
-        if (column !== "todo" && column !== "done")
-          throw new Error("Personal tasks can only move between To Do and Done.");
-        await personalTaskService.update(workspaceSlug, row.personal.id, { is_completed: column === "done" });
+        await personalTaskService.update(workspaceSlug, row.personal.id, { target_date });
         return;
       }
-      const { project_id: id } = row.project;
-      const sections = await sectionService.list(workspaceSlug, id);
-      await issueService.patchIssue(workspaceSlug, id, row.project.id, projectMovePatch(row, column, sections));
+      await issueService.patchIssue(workspaceSlug, row.project.project_id, row.project.id, { target_date });
     });
   const open = (row: TaskRow) => {
     if (row.personal) setEditing(row.personal);
@@ -189,6 +192,7 @@ function useMyTasks(workspaceSlug: string) {
     reset,
     refresh,
     move,
+    canMove,
     open,
     reschedule,
   };
@@ -204,6 +208,7 @@ function BoardView({
   busy,
   onOpen,
   onMove,
+  canMove,
 }: {
   workspaceSlug: string;
   userId?: string;
@@ -213,7 +218,8 @@ function BoardView({
   today: string;
   busy: Set<string>;
   onOpen: (row: TaskRow) => void;
-  onMove: (row: TaskRow, column: TBoardColumn) => Promise<void>;
+  onMove: (row: TaskRow, column: TTaskDateGroup) => Promise<void>;
+  canMove: (row: TaskRow) => boolean;
 }) {
   return (
     <>
@@ -231,6 +237,7 @@ function BoardView({
         busy={busy}
         onOpen={onOpen}
         onMove={onMove}
+        canMove={canMove}
         renderAddTask={
           userId
             ? (column) => (
@@ -239,7 +246,7 @@ function BoardView({
                   userId={userId}
                   label="Add task"
                   appearance="inline"
-                  ariaLabel={`Add task to ${boardColumnLabel(column)}`}
+                  ariaLabel={`Add task in ${column.label}`}
                 />
               )
             : undefined
@@ -309,7 +316,8 @@ function TaskViews({
   today: string;
   busy: Set<string>;
   onOpen: (row: TaskRow) => void;
-  onMove: (row: TaskRow, column: TBoardColumn) => Promise<void>;
+  onMove: (row: TaskRow, column: TTaskDateGroup) => Promise<void>;
+  canMove: (row: TaskRow) => boolean;
   onReschedule: (row: TaskRow, dates: TTimelineDates) => Promise<void>;
 }) {
   if (layout === "files")
@@ -358,6 +366,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
     reset,
     refresh,
     move,
+    canMove,
     open,
     reschedule,
   } = useMyTasks(workspaceSlug);
@@ -432,7 +441,6 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               <MyTasksList
                 rows={listRows}
                 today={today}
-                timeZone={user.user_timezone}
                 userId={user.id}
                 busy={allTasks.busy}
                 filtered={filtered}
@@ -464,6 +472,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               busy={busy}
               onOpen={open}
               onMove={move}
+              canMove={canMove}
               onReschedule={reschedule}
             />
           )}

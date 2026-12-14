@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { setToast } from "@plane/blocks/toast";
-import { zonedDateKey } from "@/components/home/activity-overview.helpers";
 import { customFields } from "@/components/projects/custom-fields/service";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useUserPermissions, useUserProfile } from "@/hooks/store/user";
@@ -10,40 +9,15 @@ import type { TProfileTask } from "@/hooks/use-my-profile";
 import { IssueService } from "@/services/issue/issue.service";
 import { personalTaskError, personalTaskService } from "@/services/personal-task.service";
 import { projectTaskListKey } from "@/services/project/project-task-list.service";
-import { addDays } from "./my-tasks-filters.helpers";
+import { TASK_DATE_GROUPS, taskDateGroup } from "./my-tasks-board.helpers";
+import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
 import { PersonalTaskDialog } from "./personal-task-dialog";
 
 const issueService = new IssueService();
-const GROUPS = [
-  { id: "recent", label: "Recently Added", color: "text-primary" },
-  { id: "today", label: "Due Today", color: "text-[#135DDD]" },
-  { id: "soon", label: "Due Soon", color: "text-primary" },
-  { id: "overdue", label: "Overdue", color: "text-danger-primary" },
-  { id: "later", label: "Later", color: "text-primary" },
-  { id: "undated", label: "No Due Date", color: "text-primary" },
-  { id: "completed", label: "Completed", color: "text-secondary" },
-] as const;
-type GroupId = (typeof GROUPS)[number]["id"];
-
-function taskGroup(task: TProfileTask, today: string, timeZone?: string): GroupId {
-  if (task.completed) return "completed";
-  if (task.due && task.due < today) return "overdue";
-  if (task.due === today) return "today";
-  const created = task.personal?.created_at ?? task.project?.created_at;
-  const date = created ? new Date(created) : null;
-  if (date && Number.isFinite(date.getTime())) {
-    const day = zonedDateKey(date, timeZone);
-    if (day >= addDays(today, -1) && day <= today) return "recent";
-  }
-  if (!task.due) return "undated";
-  return task.due <= addDays(today, 7) ? "soon" : "later";
-}
-
 export function MyTasksList({
   rows,
   today,
-  timeZone,
   userId,
   busy,
   filtered,
@@ -53,7 +27,6 @@ export function MyTasksList({
 }: {
   rows: TProfileTask[];
   today: string;
-  timeZone?: string;
   userId: string;
   busy: Set<string>;
   filtered: boolean;
@@ -65,7 +38,7 @@ export function MyTasksList({
   const { mutate } = useSWRConfig();
   const { fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
   const { data: profile } = useUserProfile();
-  const [collapsed, setCollapsed] = useState<Set<GroupId>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<TTaskDateGroup>>(new Set());
   const [editing, setEditing] = useState<TProfileTask | null>(null);
   const [opening, setOpening] = useState(false);
   const [updating, setUpdating] = useState<Set<string>>(new Set());
@@ -133,17 +106,14 @@ export function MyTasksList({
       setUpdating(new Set(pending));
     }
   };
-  const byGroup = new Map<GroupId, TProfileTask[]>();
+  const byGroup = new Map<TTaskDateGroup, TProfileTask[]>();
   for (const task of rows) {
-    const id = taskGroup(task, today, timeZone);
+    const id = taskDateGroup(task.due, today);
     const tasks = byGroup.get(id) ?? [];
     tasks.push(task);
     byGroup.set(id, tasks);
   }
-  const groups = GROUPS.flatMap(({ id, label, color }) => {
-    const tasks = byGroup.get(id);
-    return tasks ? [{ id, label, color, tasks }] : [];
-  });
+  const groups = TASK_DATE_GROUPS.map(({ id, label, title }) => ({ id, label, title, tasks: byGroup.get(id) ?? [] }));
   return (
     <>
       <div className="w-full overflow-x-auto">
@@ -174,7 +144,7 @@ export function MyTasksList({
                         return next;
                       })
                     }
-                    className={`inline-flex items-center gap-1.5 font-semibold ${group.color}`}
+                    className={`inline-flex items-center gap-1.5 font-semibold ${group.title}`}
                   >
                     {collapsed.has(group.id) ? (
                       <ChevronRight className="size-3.5" />

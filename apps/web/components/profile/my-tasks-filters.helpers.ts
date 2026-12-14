@@ -54,7 +54,7 @@ function matchesDue(row: TaskRow, option: TDueOption, today: string, filters: TT
   const due = row.due?.slice(0, 10);
   if (option === "none") return !due;
   if (!due) return false;
-  if (option === "overdue") return due < today && !row.completed;
+  if (option === "overdue") return due < today;
   if (option === "today") return due === today;
   if (option === "week") return due > today && due <= addDays(today, 7);
   return (!filters.from || due >= filters.from) && (!filters.to || due <= filters.to);

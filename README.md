@@ -284,10 +284,11 @@ and widget functionality are retained.
 The My tasks widget below the calendar is also visually hidden but remains mounted;
 this does not disable the sidebar My tasks page.
 The sidebar My tasks destination opens a grouped List of private personal tasks
-and assigned project tasks across accessible organisations. Overdue and due-today
-tasks take precedence, followed by tasks created today or yesterday, tasks due in
-the next seven days, later tasks, undated tasks, and completed tasks. Groups can
-be collapsed; sorting applies within each group. Tasks open and update in their
+and assigned project tasks across accessible organisations. Both List and Board
+use fixed date groups: Overdue, Due Today, Due Soon (1–3 days), Later (more than
+3 days), and No Due Date. All tasks, including completed tasks, are grouped by
+due date in the user's timezone. List groups can be collapsed; sorting applies within
+each group. Tasks open and update in their
 source organisation. The other views remain scoped to the current organisation.
 The page includes search, a checkbox Filter panel (Due date: Overdue, Today, Next 7
 days, No due date, Custom date range; Account; Project; Status) applied with Apply
@@ -299,15 +300,12 @@ task with a status requires a matching project status option; otherwise clear th
 status first. Personal tasks remain private and cannot be assigned to teammates.
 Apply API migration `0144_personal_task_status` before using this feature.
 Assigned tasks are loaded in paginated requests without a 100-task display cap.
-List, Board, Task Calendar, Timeline and Files tabs are implemented. Board columns (To Do, In Progress, Waiting For Review, Done) follow each
-project's Sections: a task's section name (for example "Waiting for review") picks
-its column, completed tasks are always in Done, and tasks in other sections fall
-back to their state (Started → In Progress, otherwise To Do). Cancelled tasks are
-not shown on the board. Dragging a card moves a project task into the project's
-matching section (Done also completes it; leaving Done reopens it); if the project
-has no matching section the move is rejected with a message. Personal tasks can
-only move between To Do and Done. Filters and search apply to all tabs, and each
-column's Add task opens the New Task panel. Task Calendar shows the same tasks on a
+List, Board, Task Calendar, Timeline and Files tabs are implemented. Dragging a
+Board card changes its due date to yesterday, today, tomorrow, four days from
+today, or clears it, respectively. A move before the task's start date is rejected;
+dragging does not change task completion or project sections. Board groups cannot
+be added, renamed, reordered or deleted. Filters and search apply to all tabs.
+Task Calendar shows the same tasks on a
 Monday-first Month grid (with Week and Day views, Previous/Next and Today): each task
 spans its start date through its due date, PMS tasks are green and personal tasks
 blue, and selecting a task opens its details. Undated tasks stay in List and Board

@@ -14,7 +14,6 @@ const state = vi.hoisted(() => ({
   patch: vi.fn(),
   peek: vi.fn(),
   toast: vi.fn(),
-  sections: vi.fn(),
   files: vi.fn(),
   workspaceInfo: vi.fn(),
   permissions: vi.fn(),
@@ -88,11 +87,6 @@ vi.mock("@/services/personal-task.service", () => ({
   personalTaskService: { list: state.personal, update: state.update },
   personalTasksKey: (slug: string, id: string) => ["personal-tasks", slug, id],
   personalTaskError: () => "Please try again.",
-}));
-vi.mock("@/services/project/project-section.service", () => ({
-  ProjectSectionService: class {
-    list = state.sections;
-  },
 }));
 vi.mock("@/components/projects/custom-fields/service", () => ({
   customFields: { list: state.fields, setValue: state.setField },
@@ -204,11 +198,6 @@ beforeEach(() => {
     },
   ]);
   state.setField.mockResolvedValue({});
-  state.sections.mockResolvedValue([
-    { id: "todo-section", name: "To Do", sort_order: 1 },
-    { id: "review", name: "Waiting for review", sort_order: 2 },
-    { id: "done-section", name: "Done", sort_order: 3 },
-  ]);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -263,8 +252,11 @@ it("renders Figma columns and actual personal/project task data without legacy p
     "Projects",
     "Priority",
     "Status",
-    "Recently Added",
+    "Overdue",
     "Due Today",
+    "Due Soon",
+    "Later",
+    "No Due Date",
   ]);
   expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(2);
   expect(host.textContent).toContain("Today");
@@ -448,26 +440,33 @@ it("completes personal and assigned project tasks through existing APIs", async 
   expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { state_id: "done" });
 });
 
-it("groups dates without losing older undated, future or completed tasks", async () => {
+it("shows all fixed date groups and classifies completed tasks by due date", async () => {
   state.personal.mockResolvedValue([]);
   state.assigned.mockResolvedValue([
     { ...project, id: "recent", name: "Recent", target_date: null, created_at: "2026-10-30T12:00:00Z" },
     { ...project, id: "old", name: "Undated", target_date: null, created_at: "2026-10-29T12:00:00Z" },
     { ...project, id: "today", name: "Due today", created_at: "2026-10-31T12:00:00Z" },
     { ...project, id: "overdue", name: "Late", target_date: "2026-10-30", created_at: "2026-10-31T12:00:00Z" },
-    { ...project, id: "soon", name: "Within week", target_date: "2026-11-07", created_at: "2026-10-01T12:00:00Z" },
-    { ...project, id: "later", name: "Later task", target_date: "2026-11-08", created_at: "2026-10-01T12:00:00Z" },
+    { ...project, id: "soon", name: "Within three days", target_date: "2026-11-03" },
+    { ...project, id: "later", name: "Later task", target_date: "2026-11-04" },
     { ...project, id: "done", name: "Finished", state_group: "completed", created_at: "2026-10-31T12:00:00Z" },
   ]);
   await render();
   const contents = (group: string) => host.querySelector(`tbody[aria-label="${group}"]`)?.textContent;
-  expect(contents("Recently Added")).toContain("Recent");
+  expect([...host.querySelectorAll("tbody")].map((item) => item.getAttribute("aria-label"))).toEqual([
+    "Overdue",
+    "Due Today",
+    "Due Soon",
+    "Later",
+    "No Due Date",
+  ]);
+  expect(contents("No Due Date")).toContain("Recent");
   expect(contents("Due Today")).toContain("Due today");
+  expect(contents("Due Today")).toContain("Finished");
   expect(contents("Overdue")).toContain("Late");
-  expect(contents("Due Soon")).toContain("Within week");
+  expect(contents("Due Soon")).toContain("Within three days");
   expect(contents("Later")).toContain("Later task");
   expect(contents("No Due Date")).toContain("Undated");
-  expect(contents("Completed")).toContain("Finished");
   expect(host.querySelectorAll("tbody td:first-child")).toHaveLength(7);
   await click("Due Today");
   expect(contents("Due Today")).not.toContain("Due today");
@@ -550,6 +549,7 @@ function rowNames() {
 
 it("sorts tasks within a group and restores their default order", async () => {
   state.assigned.mockResolvedValue([{ ...project, target_date: "2026-11-01", created_at: "2026-10-31T10:00:00Z" }]);
+  state.personal.mockResolvedValue([{ ...personal, target_date: "2026-11-01" }]);
   await render();
   const taskNames = () =>
     [...host.querySelectorAll("tbody tr td:first-child button:last-child")].map((node) => node.textContent);
@@ -677,57 +677,82 @@ async function drag(name: string, target: string) {
   await fire(column(target), "drop");
 }
 
-it("shows a Figma board grouped by project sections with counts and add buttons", async () => {
+it("shows fixed date groups on the board, including empty groups", async () => {
   await openBoard();
   expect(host.querySelector("table")).toBeNull();
   expect(Array.from(host.querySelectorAll("section h3")).map((item) => item.textContent)).toEqual([
-    "To Do",
-    "In Progress",
-    "Waiting For Review",
-    "Done",
+    "Overdue",
+    "Due Today",
+    "Due Soon",
+    "Later",
+    "No Due Date",
   ]);
-  expect(column("To Do")?.textContent).toContain("Buy supplies");
-  expect(column("Waiting For Review")?.textContent).toContain("Website Builder");
-  expect(column("Waiting For Review")?.textContent).toContain("Due today");
-  expect(column("Waiting For Review")?.textContent).toContain("Website Redesign");
-  expect(column("In Progress")?.querySelector("header")?.textContent).toContain("0");
-  expect(column("To Do")?.querySelector("header")?.lastElementChild?.textContent).toBe("1");
-  expect(host.querySelector('[aria-label="Add task to Done"]')).not.toBeNull();
+  expect(column("No Due Date")?.textContent).toContain("Buy supplies");
+  expect(column("Due Today")?.textContent).toContain("Website Builder");
+  expect(column("Due Today")?.textContent).toContain("Due today");
+  expect(column("Due Today")?.textContent).toContain("Website Redesign");
+  expect(column("Due Soon")?.querySelector("header")?.textContent).toContain("0");
+  expect(column("No Due Date")?.querySelector("header")?.lastElementChild?.textContent).toBe("1");
+  expect(host.textContent).not.toContain("Add Stage");
   await click("Website Builder");
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
 });
 
-it("moves project tasks into matching sections and completes tasks dropped in Done", async () => {
+it("reschedules project and personal tasks when dropped into date groups", async () => {
   await openBoard();
-  await drag("Website Builder", "Done");
-  expect(state.sections).toHaveBeenCalledWith("team", "project");
-  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", {
-    section_id: "done-section",
-    state_id: "done",
-  });
-  await drag("Buy supplies", "Done");
-  expect(state.update).toHaveBeenCalledWith("team", "private", { is_completed: true });
+  await drag("Website Builder", "Overdue");
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { target_date: "2026-10-30" });
+  await drag("Website Builder", "Later");
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { target_date: "2026-11-04" });
+  await drag("Website Builder", "No Due Date");
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { target_date: null });
+  await drag("Buy supplies", "Due Today");
+  expect(state.update).toHaveBeenCalledWith("team", "private", { target_date: "2026-10-31" });
+  await drag("Buy supplies", "Due Soon");
+  expect(state.update).toHaveBeenCalledWith("team", "private", { target_date: "2026-11-01" });
 });
 
-it("rejects moves that have no matching section without changing the task", async () => {
+it("refreshes the new date group on both board and list after a drop", async () => {
+  state.patch.mockImplementation(
+    async (_slug: string, _project: string, _id: string, data: { target_date: string }) => {
+      state.assigned.mockResolvedValue([{ ...project, target_date: data.target_date }]);
+    }
+  );
   await openBoard();
-  await drag("Website Builder", "In Progress");
+  await drag("Website Builder", "Later");
+  expect(column("Later")?.textContent).toContain("Website Builder");
+  expect(column("Due Today")?.textContent).not.toContain("Website Builder");
+  const tab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((item) => item.textContent === "List");
+  await act(() => tab?.click());
+  expect(host.querySelector('tbody[aria-label="Later"]')?.textContent).toContain("Website Builder");
+});
+
+it("rejects a drop before the start date without updating the task", async () => {
+  state.assigned.mockResolvedValue([{ ...project, start_date: "2026-10-31" }]);
+  await openBoard();
+  await drag("Website Builder", "Overdue");
   expect(state.patch).not.toHaveBeenCalled();
   expect(state.toast).toHaveBeenCalledWith(
-    expect.objectContaining({ type: "error", message: 'Website Redesign has no "In Progress" section.' })
+    expect.objectContaining({ type: "error", message: "Due date must be on or after the task's start date." })
   );
-  await drag("Buy supplies", "Waiting For Review");
-  expect(state.update).not.toHaveBeenCalled();
-  expect(state.toast).toHaveBeenLastCalledWith(
-    expect.objectContaining({ message: "Personal tasks can only move between To Do and Done." })
-  );
+});
+
+it("keeps guest project tasks clickable but not draggable", async () => {
+  state.assigned.mockResolvedValue([{ ...project, project_role: 5 }]);
+  await openBoard();
+  const card = host.querySelector<HTMLButtonElement>('section button[aria-label="Website Builder"]');
+  expect(card?.draggable).toBe(false);
+  await drag("Website Builder", "Later");
+  expect(state.patch).not.toHaveBeenCalled();
+  await click("Website Builder");
+  expect(state.peek).toHaveBeenCalled();
 });
 
 it("applies filters to the board", async () => {
   await openBoard();
   await applyFilters("Company");
-  expect(column("To Do")?.textContent).not.toContain("Buy supplies");
-  expect(column("Waiting For Review")?.textContent).toContain("Website Builder");
+  expect(column("No Due Date")?.textContent).not.toContain("Buy supplies");
+  expect(column("Due Today")?.textContent).toContain("Website Builder");
 });
 
 async function openCalendar() {

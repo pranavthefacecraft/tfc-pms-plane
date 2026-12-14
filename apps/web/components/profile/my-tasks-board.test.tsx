@@ -1,18 +1,5 @@
 import { expect, it } from "vitest";
-import { boardColumn, sectionColumn } from "./my-tasks-board.helpers";
-import type { TaskRow } from "./my-tasks-board.helpers";
-import type { TMyTaskListItem } from "@/services/workspace-my-tasks.service";
-
-const project = (overrides: Partial<TMyTaskListItem>): TaskRow => {
-  const task = {
-    id: "task",
-    name: "Task",
-    state_group: "unstarted",
-    section_name: null,
-    ...overrides,
-  } as TMyTaskListItem;
-  return { key: task.id, name: task.name, due: null, completed: task.state_group === "completed", project: task };
-};
+import { dateForTaskGroup, sectionColumn, taskDateGroup } from "./my-tasks-board.helpers";
 
 it("maps section names to board columns", () => {
   expect(sectionColumn("To Do")).toBe("todo");
@@ -25,10 +12,22 @@ it("maps section names to board columns", () => {
   expect(sectionColumn(null)).toBeNull();
 });
 
-it("places completed tasks in Done and otherwise prefers sections over state groups", () => {
-  expect(boardColumn(project({ state_group: "completed", section_name: "In Progress" }))).toBe("done");
-  expect(boardColumn(project({ section_name: "Waiting for review" }))).toBe("review");
-  expect(boardColumn(project({ state_group: "started", section_name: "Untitled section" }))).toBe("progress");
-  expect(boardColumn(project({ section_name: "Done" }))).toBe("todo");
-  expect(boardColumn(project({ state_group: "cancelled" }))).toBeNull();
+it("classifies due dates at the three-day boundary and across a year change", () => {
+  const today = "2026-12-30";
+  expect(taskDateGroup("2026-12-29", today)).toBe("overdue");
+  expect(taskDateGroup(today, today)).toBe("today");
+  expect(taskDateGroup("2026-12-31", today)).toBe("soon");
+  expect(taskDateGroup("2027-01-02", today)).toBe("soon");
+  expect(taskDateGroup("2027-01-03", today)).toBe("later");
+  expect(taskDateGroup(null, today)).toBe("undated");
+  expect(taskDateGroup("2027-01-02", "2027-01-03")).toBe("overdue");
+});
+
+it("uses the agreed dates for board drops across a year change", () => {
+  const today = "2026-12-31";
+  expect(dateForTaskGroup("overdue", today)).toBe("2026-12-30");
+  expect(dateForTaskGroup("today", today)).toBe(today);
+  expect(dateForTaskGroup("soon", today)).toBe("2027-01-01");
+  expect(dateForTaskGroup("later", today)).toBe("2027-01-04");
+  expect(dateForTaskGroup("undated", today)).toBeNull();
 });

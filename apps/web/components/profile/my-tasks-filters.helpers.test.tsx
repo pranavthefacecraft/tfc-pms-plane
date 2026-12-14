@@ -19,11 +19,11 @@ const names = (filters: Partial<TTaskFilters>) =>
 
 it("matches due date options and combines selected ones", () => {
   expect(names({})).toHaveLength(rows.length);
-  expect(names({ due: ["overdue"] })).toEqual(["late"]);
+  expect(names({ due: ["overdue"] })).toEqual(["late", "late done"]);
   expect(names({ due: ["today"] })).toEqual(["today"]);
   expect(names({ due: ["week"] })).toEqual(["soon"]);
   expect(names({ due: ["none"] })).toEqual(["undated"]);
-  expect(names({ due: ["overdue", "none"] })).toEqual(["late", "undated"]);
+  expect(names({ due: ["overdue", "none"] })).toEqual(["late", "late done", "undated"]);
   expect(names({ due: ["custom"], from: "2026-10-30", to: "2026-11-07" })).toEqual(["late", "today", "soon"]);
   expect(names({ due: ["custom"], from: "2026-11-01" })).toEqual(["soon", "later"]);
 });
