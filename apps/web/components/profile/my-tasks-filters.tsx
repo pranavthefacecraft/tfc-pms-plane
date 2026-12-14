@@ -72,7 +72,7 @@ export function TaskFilters({
           <button
             type="button"
             aria-label={count ? `Filter (${count} active)` : "Filter"}
-            className={`flex items-center gap-2 rounded border px-3 py-1.5 text-12 ${count ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
+            className={`flex items-center gap-2 rounded border bg-white px-3 py-1.5 text-12 dark:bg-surface-1 ${count ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
           />
         }
       >

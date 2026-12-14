@@ -375,7 +375,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
       <div id="full-screen-portal" className="absolute inset-0 w-full empty:hidden" />
       <main className="bg-pms-content h-full overflow-y-auto px-5 py-6 md:px-8 dark:bg-surface-1" aria-label="My Tasks">
         <PageHead title="My Tasks" />
-        <div className="mx-auto max-w-[1400px]">
+        <div className="w-full">
           <header className="mb-5 flex items-center gap-3">
             <span
               className="grid size-8 place-items-center rounded-full bg-[#135DDD] text-12 text-white"
