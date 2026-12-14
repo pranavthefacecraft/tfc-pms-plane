@@ -9,9 +9,9 @@ import useSWR from "swr";
 import { Check, FileArchive, FileText, ImageIcon, Link2 } from "lucide-react";
 import { MyTasksService } from "@/services/workspace-my-tasks.service";
 import type { TMyTaskFile } from "@/services/workspace-my-tasks.service";
+import type { TProfileTask } from "@/hooks/use-my-profile";
 import { fileHref, fileKind, matchesFileFilter } from "./my-tasks-files.helpers";
 import type { TFileFilter } from "./my-tasks-files.helpers";
-import type { TaskRow } from "./my-tasks-board.helpers";
 
 const taskService = new MyTasksService();
 
@@ -24,7 +24,15 @@ const FILE_FILTERS: { id: TFileFilter; label: string }[] = [
 
 const KIND_ICONS = { image: ImageIcon, archive: FileArchive, document: FileText, link: Link2 };
 
-function FileCard({ file, row, onOpen }: { file: TMyTaskFile; row: TaskRow; onOpen: (row: TaskRow) => void }) {
+function FileCard({
+  file,
+  row,
+  onOpen,
+}: {
+  file: TMyTaskFile;
+  row: TProfileTask;
+  onOpen: (row: TProfileTask) => void;
+}) {
   const kind = fileKind(file);
   const Icon = KIND_ICONS[kind];
   const href = fileHref(file);
@@ -68,22 +76,28 @@ function FileCard({ file, row, onOpen }: { file: TMyTaskFile; row: TaskRow; onOp
 }
 
 export function MyTasksFiles({
-  workspaceSlug,
+  workspaceSlugs,
   userId,
   rows,
   query,
   onOpen,
 }: {
-  workspaceSlug: string;
+  workspaceSlugs: string[];
   userId?: string;
   /** Tasks allowed by the page filters (search is applied here to file names too). */
-  rows: TaskRow[];
+  rows: TProfileTask[];
   query: string;
-  onOpen: (row: TaskRow) => void;
+  onOpen: (row: TProfileTask) => void;
 }) {
   const [filter, setFilter] = useState<TFileFilter>("all");
-  const { data, error, isLoading, mutate } = useSWR(userId ? ["my-tasks-files", workspaceSlug, userId] : null, () =>
-    taskService.files(workspaceSlug)
+  const { data, error, isLoading, mutate } = useSWR(
+    userId ? ["my-tasks-files", workspaceSlugs, userId] : null,
+    async () => {
+      const groups = await Promise.all(
+        workspaceSlugs.map(async (slug) => (await taskService.files(slug)).map((file) => ({ slug, file })))
+      );
+      return groups.flat();
+    }
   );
   if (error)
     return (
@@ -100,9 +114,11 @@ export function MyTasksFiles({
         Loading files...
       </p>
     );
-  const taskRows = new Map(rows.flatMap((row) => (row.project ? [[row.project.id, row] as const] : [])));
-  const files = data.flatMap((file) => {
-    const row = taskRows.get(file.issue_id);
+  const taskRows = new Map(
+    rows.flatMap((row) => (row.project ? [[`${row.organization.slug}:${row.project.id}`, row] as const] : []))
+  );
+  const files = data.flatMap(({ slug, file }) => {
+    const row = taskRows.get(`${slug}:${file.issue_id}`);
     return row && matchesFileFilter(file, filter, query) ? [{ file, row }] : [];
   });
   return (
@@ -128,7 +144,7 @@ export function MyTasksFiles({
       {files.length ? (
         <div className="columns-1 gap-3 md:columns-2 xl:columns-3">
           {files.map(({ file, row }) => (
-            <FileCard key={`${file.kind}-${file.id}`} file={file} row={row} onOpen={onOpen} />
+            <FileCard key={`${row.organization.slug}-${file.kind}-${file.id}`} file={file} row={row} onOpen={onOpen} />
           ))}
         </div>
       ) : (

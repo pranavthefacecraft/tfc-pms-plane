@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import { useSearchParams } from "react-router";
-import useSWR, { useSWRConfig } from "swr";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { setToast } from "@plane/blocks/toast";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
@@ -9,6 +8,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useMyProfileTasks } from "@/hooks/use-my-profile";
+import type { TProfileTask } from "@/hooks/use-my-profile";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
 import { IssuePeekOverview } from "@/components/issues/peek-overview";
 import { PageHead } from "@/components/core/page-title";
@@ -17,9 +17,7 @@ import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
 import type { TaskSortOrder } from "@/components/common/task-sort";
 import { zonedDateKey } from "@/components/home/activity-overview.helpers";
 import { IssueService } from "@/services/issue/issue.service";
-import { MyTasksService } from "@/services/workspace-my-tasks.service";
-import { personalTaskError, personalTaskService, personalTasksKey } from "@/services/personal-task.service";
-import type { TPersonalTask } from "@/services/personal-task.service";
+import { personalTaskError, personalTaskService } from "@/services/personal-task.service";
 import { ProfileCreateTaskButton } from "./create-task-button";
 import { PersonalTaskDialog } from "./personal-task-dialog";
 import { MyTasksBoard } from "./my-tasks-board";
@@ -30,36 +28,36 @@ import { MyTasksList } from "./my-tasks-list";
 import { TaskFilters } from "./my-tasks-filters";
 import { EMPTY_FILTERS, filterCount, matchesTaskFilters } from "./my-tasks-filters.helpers";
 import { dateForTaskGroup } from "./my-tasks-board.helpers";
-import type { TTaskDateGroup, TaskRow, TTimelineDates } from "./my-tasks-board.helpers";
+import type { TTaskDateGroup, TTimelineDates } from "./my-tasks-board.helpers";
 
-const taskService = new MyTasksService();
 const issueService = new IssueService();
+
+const canMove = (row: TProfileTask) =>
+  row.organization.role >= 15 && (Boolean(row.personal) || (row.project?.project_role ?? 0) >= 15);
 
 function useMyTasks(workspaceSlug: string) {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchedPersonalTask = searchParams.get("personal_task");
   const { data: user } = useUser();
-  const { allowPermissions } = useUserPermissions();
+  const { allowPermissions, fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
+  const { workspaces } = useWorkspace();
+  const organizations = orderedOrganizations(workspaces);
+  const allTasks = useMyProfileTasks(organizations, user?.id);
   const { currentTime } = useCurrentTime();
   const { peekIssue, setPeekIssue } = useIssueDetail();
-  const { mutate: globalMutate } = useSWRConfig();
   const canEditPersonal = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
     EUserPermissionsLevel.WORKSPACE,
     workspaceSlug
   );
-  const personal = useSWR(user && canEditPersonal ? personalTasksKey(workspaceSlug, user.id) : null, () =>
-    personalTaskService.list(workspaceSlug)
-  );
-  const assigned = useSWR(user ? ["my-tasks-list", workspaceSlug, user.id] : null, () =>
-    taskService.all(workspaceSlug)
-  );
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [editing, setEditing] = useState<TPersonalTask | null>(null);
+  const [editing, setEditing] = useState<TProfileTask | null>(null);
   useEffect(() => {
-    if (!searchedPersonalTask || !personal.data) return;
-    const task = personal.data.find((item) => item.id === searchedPersonalTask);
+    if (!searchedPersonalTask || !allTasks.data) return;
+    const task = allTasks.data.find(
+      (item) => item.organization.slug === workspaceSlug && item.personal?.id === searchedPersonalTask
+    );
     if (task) setEditing(task);
     else
       setToast({
@@ -75,62 +73,39 @@ function useMyTasks(workspaceSlug: string) {
       },
       { replace: true }
     );
-  }, [searchedPersonalTask, personal.data, setSearchParams]);
+  }, [searchedPersonalTask, allTasks.data, setSearchParams, workspaceSlug]);
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  const { mutate: refreshAssigned } = assigned;
-  const wasPeekOpen = useRef(false);
+  const openedWorkspace = useRef<string | null>(null);
+  const opening = useRef(false);
+  const { refresh: refreshTasks } = allTasks;
+  const refreshRef = useRef(refreshTasks);
   useEffect(() => {
-    if (peekIssue) wasPeekOpen.current = true;
-    else if (wasPeekOpen.current) {
-      wasPeekOpen.current = false;
-      void refreshAssigned();
+    refreshRef.current = refreshTasks;
+  }, [refreshTasks]);
+  useEffect(() => {
+    if (!peekIssue && openedWorkspace.current) {
+      const slug = openedWorkspace.current;
+      openedWorkspace.current = null;
+      void refreshRef.current(slug);
     }
-  }, [peekIssue, refreshAssigned]);
-  const rows: TaskRow[] = [
-    ...(personal.data ?? []).map((task) => ({
-      key: `personal-${task.id}`,
-      name: task.name,
-      due: task.target_date,
-      completed: Boolean(task.completed_at),
-      personal: task,
-    })),
-    ...(assigned.data ?? []).map((task) => ({
-      key: `project-${task.id}`,
-      name: task.name,
-      due: task.target_date,
-      completed: task.state_group === "completed",
-      project: task,
-    })),
-  ];
+  }, [peekIssue]);
+  const rows = allTasks.data ?? [];
   const projects = Array.from(
-    new Map((assigned.data ?? []).map((task) => [task.project_id, task.project_name])).entries()
+    new Map(rows.flatMap((row) => (row.project ? [[row.project.project_id, row.project.project_name] as const] : [])))
   );
   const today = zonedDateKey(currentTime, user?.user_timezone);
   const scoped = rows.filter((row) => matchesTaskFilters(row, filters, today));
   const visible = scoped.filter((row) => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const failed = Boolean(personal.error || assigned.error);
-  const loading = !user || assigned.isLoading || (canEditPersonal && personal.isLoading);
   const filtered = Boolean(query || filterCount(filters));
   const reset = () => {
     setQuery("");
     setFilters(EMPTY_FILTERS);
   };
-  const refresh = async () => {
-    await globalMutate((key) =>
-      Array.isArray(key)
-        ? key[0] === "my-profile-tasks" ||
-          (["personal-tasks", "my-tasks-list", "activity-schedule"].includes(String(key[0])) &&
-            key[1] === workspaceSlug)
-        : typeof key === "string" &&
-          (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
-            key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`))
-    );
-  };
-  const runUpdate = async (row: TaskRow, success: string, update: () => Promise<void>) => {
+  const runUpdate = async (row: TProfileTask, success: string, update: () => Promise<void>) => {
     setBusy((previous) => new Set(previous).add(row.key));
     try {
       await update();
-      await refresh();
+      await allTasks.refresh(row.organization.slug);
       setToast({ type: "success", title: success });
     } catch (error) {
       setToast({
@@ -146,9 +121,7 @@ function useMyTasks(workspaceSlug: string) {
       });
     }
   };
-  const canMove = (row: TaskRow) =>
-    canEditPersonal && (Boolean(row.personal) || (row.project?.project_role ?? 0) >= 15);
-  const move = (row: TaskRow, column: TTaskDateGroup) =>
+  const move = (row: TProfileTask, column: TTaskDateGroup) =>
     runUpdate(row, "Task rescheduled", async () => {
       if (!canMove(row)) throw new Error("You do not have permission to change this task.");
       const target_date = dateForTaskGroup(column, today);
@@ -156,25 +129,42 @@ function useMyTasks(workspaceSlug: string) {
       if (target_date && start && target_date < start)
         throw new Error("Due date must be on or after the task's start date.");
       if (row.personal) {
-        await personalTaskService.update(workspaceSlug, row.personal.id, { target_date });
+        await personalTaskService.update(row.organization.slug, row.personal.id, { target_date });
         return;
       }
-      await issueService.patchIssue(workspaceSlug, row.project.project_id, row.project.id, { target_date });
+      await issueService.patchIssue(row.organization.slug, row.project.project_id, row.project.id, { target_date });
     });
-  const open = (row: TaskRow) => {
-    if (row.personal) setEditing(row.personal);
-    else setPeekIssue({ workspaceSlug, projectId: row.project.project_id, issueId: row.project.id });
+  const open = async (row: TProfileTask) => {
+    if (opening.current) return;
+    if (row.personal) {
+      if (peekIssue) setPeekIssue(undefined);
+      setEditing(row);
+      return;
+    }
+    opening.current = true;
+    try {
+      const slug = row.organization.slug;
+      await Promise.all([fetchUserWorkspaceInfo(slug), fetchUserProjectPermissions(slug)]);
+      openedWorkspace.current = slug;
+      setPeekIssue({ workspaceSlug: slug, projectId: row.project.project_id, issueId: row.project.id });
+    } catch (error) {
+      console.error("Could not load task permissions", error);
+      setToast({ type: "error", title: "Could not open task", message: "Please try again." });
+    } finally {
+      opening.current = false;
+    }
   };
-  const reschedule = (row: TaskRow, dates: TTimelineDates) =>
+  const reschedule = (row: TProfileTask, dates: TTimelineDates) =>
     runUpdate(row, "Task rescheduled", async () => {
-      if (row.personal) await personalTaskService.update(workspaceSlug, row.personal.id, dates);
-      else await issueService.patchIssue(workspaceSlug, row.project.project_id, row.project.id, dates);
+      if (!canMove(row)) throw new Error("You do not have permission to change this task.");
+      if (row.personal) await personalTaskService.update(row.organization.slug, row.personal.id, dates);
+      else await issueService.patchIssue(row.organization.slug, row.project.project_id, row.project.id, dates);
     });
   return {
     user,
     canEditPersonal,
-    personal,
-    assigned,
+    allTasks,
+    organizations,
     query,
     setQuery,
     filters,
@@ -185,12 +175,9 @@ function useMyTasks(workspaceSlug: string) {
     projects,
     scoped,
     visible,
-    failed,
-    loading,
     today,
     filtered,
     reset,
-    refresh,
     move,
     canMove,
     open,
@@ -212,14 +199,14 @@ function BoardView({
 }: {
   workspaceSlug: string;
   userId?: string;
-  rows: TaskRow[];
+  rows: TProfileTask[];
   filtered: boolean;
   reset: () => void;
   today: string;
   busy: Set<string>;
-  onOpen: (row: TaskRow) => void;
-  onMove: (row: TaskRow, column: TTaskDateGroup) => Promise<void>;
-  canMove: (row: TaskRow) => boolean;
+  onOpen: (row: TProfileTask) => void;
+  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<void>;
+  canMove: (row: TProfileTask) => boolean;
 }) {
   return (
     <>
@@ -306,24 +293,25 @@ function TaskViews({
 }: {
   layout: TLayout;
   workspaceSlug: string;
+  workspaceSlugs: string[];
   userId?: string;
   canEditPersonal: boolean;
-  rows: TaskRow[];
-  scopedRows: TaskRow[];
+  rows: TProfileTask[];
+  scopedRows: TProfileTask[];
   query: string;
   filtered: boolean;
   reset: () => void;
   today: string;
   busy: Set<string>;
-  onOpen: (row: TaskRow) => void;
-  onMove: (row: TaskRow, column: TTaskDateGroup) => Promise<void>;
-  canMove: (row: TaskRow) => boolean;
-  onReschedule: (row: TaskRow, dates: TTimelineDates) => Promise<void>;
+  onOpen: (row: TProfileTask) => void;
+  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<void>;
+  canMove: (row: TProfileTask) => boolean;
+  onReschedule: (row: TProfileTask, dates: TTimelineDates) => Promise<void>;
 }) {
   if (layout === "files")
     return (
       <MyTasksFiles
-        workspaceSlug={props.workspaceSlug}
+        workspaceSlugs={props.workspaceSlugs}
         userId={userId}
         rows={props.scopedRows}
         query={props.query}
@@ -335,7 +323,7 @@ function TaskViews({
     return (
       <MyTasksTimeline
         rows={props.rows}
-        canEdit={(row) => !props.busy.has(row.key) && (Boolean(row.project) || canEditPersonal)}
+        canEdit={(row) => !props.busy.has(row.key) && props.canMove(row)}
         onOpen={props.onOpen}
         onReschedule={props.onReschedule}
       />
@@ -347,8 +335,8 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
   const {
     user,
     canEditPersonal,
-    personal,
-    assigned,
+    allTasks,
+    organizations,
     query,
     setQuery,
     filters,
@@ -359,12 +347,9 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
     projects,
     scoped,
     visible,
-    failed,
-    loading,
     today,
     filtered,
     reset,
-    refresh,
     move,
     canMove,
     open,
@@ -372,8 +357,6 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
   } = useMyTasks(workspaceSlug);
   const [layout, setLayout] = useState<TLayout>("list");
   const [sort, setSort] = useState<TaskSortOrder>("default");
-  const { workspaces } = useWorkspace();
-  const allTasks = useMyProfileTasks(orderedOrganizations(workspaces), user?.id);
   const listRows = sortTasks(
     (allTasks.data ?? []).filter(
       (row) =>
@@ -388,13 +371,6 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
       completed: row.completed,
       updatedAt: row.personal?.updated_at ?? row.project?.updated_at,
     })
-  );
-  const listProjects = Array.from(
-    new Map(
-      (allTasks.data ?? []).flatMap((row) =>
-        row.project ? [[row.project.project_id, row.project.project_name] as const] : []
-      )
-    ).entries()
   );
   return (
     <div className="relative h-full">
@@ -425,44 +401,31 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               <span />
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <TaskFilters
-                filters={filters}
-                onApply={setFilters}
-                projects={layout === "list" ? listProjects : projects}
-              />
+              <TaskFilters filters={filters} onApply={setFilters} projects={projects} />
               {layout === "list" && <TaskSortMenu value={sort} onChange={setSort} />}
               <TaskSearch query={query} setQuery={setQuery} />
             </div>
           </div>
-          {layout === "list" ? (
-            allTasks.error || allTasks.isLoading || !allTasks.data || !user ? (
-              <TaskLoadState failed={!!allTasks.error} onRetry={() => void allTasks.mutate()} />
-            ) : (
-              <MyTasksList
-                rows={listRows}
-                today={today}
-                workspaceSlug={workspaceSlug}
-                userId={user.id}
-                canCreate={canEditPersonal}
-                busy={allTasks.busy}
-                filtered={filtered}
-                reset={reset}
-                toggle={allTasks.toggle}
-                refresh={allTasks.refresh}
-              />
-            )
-          ) : failed || loading ? (
-            <TaskLoadState
-              failed={failed}
-              onRetry={() => {
-                void assigned.mutate();
-                void personal.mutate();
-              }}
+          {allTasks.error || allTasks.isLoading || !allTasks.data || !user ? (
+            <TaskLoadState failed={!!allTasks.error} onRetry={() => void allTasks.mutate()} />
+          ) : layout === "list" ? (
+            <MyTasksList
+              rows={listRows}
+              today={today}
+              workspaceSlug={workspaceSlug}
+              userId={user.id}
+              canCreate={canEditPersonal}
+              busy={allTasks.busy}
+              filtered={filtered}
+              reset={reset}
+              toggle={allTasks.toggle}
+              refresh={allTasks.refresh}
             />
           ) : (
             <TaskViews
               layout={layout}
               workspaceSlug={workspaceSlug}
+              workspaceSlugs={organizations.map((organization) => organization.slug)}
               userId={user?.id}
               canEditPersonal={canEditPersonal}
               rows={visible}
@@ -480,14 +443,14 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
           )}
         </div>
         <IssuePeekOverview />
-        {editing && (
+        {editing?.personal && (
           <PersonalTaskDialog
-            workspaceSlug={workspaceSlug}
-            task={editing}
+            workspaceSlug={editing.organization.slug}
+            task={editing.personal}
             onClose={() => setEditing(null)}
             onSaved={async () => {
               setEditing(null);
-              await refresh();
+              await allTasks.refresh(editing.organization.slug);
             }}
           />
         )}

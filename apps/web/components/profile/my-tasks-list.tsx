@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { setToast } from "@plane/blocks/toast";
@@ -14,6 +14,7 @@ import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
 import { PersonalTaskDialog } from "./personal-task-dialog";
 import { ProfileCreateTaskButton } from "./create-task-button";
+import { MySubtasks, MyTaskCounts, MyTaskExpand } from "./my-task-counts";
 
 const issueService = new IssueService();
 export function MyTasksList({
@@ -44,6 +45,7 @@ export function MyTasksList({
   const { fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
   const { data: profile } = useUserProfile();
   const [collapsed, setCollapsed] = useState<Set<TTaskDateGroup>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TProfileTask | null>(null);
   const [opening, setOpening] = useState(false);
   const [updating, setUpdating] = useState<Set<string>>(new Set());
@@ -59,8 +61,9 @@ export function MyTasksList({
       const slug = openedWorkspace.current;
       openedWorkspace.current = null;
       void refreshRef.current(slug);
+      void mutate((key) => Array.isArray(key) && key[0] === "my-task-subtasks" && key[1] === slug);
     }
-  }, [peekIssue]);
+  }, [peekIssue, mutate]);
   const open = async (task: TProfileTask) => {
     if (openingRef.current) return;
     if (task.personal) {
@@ -162,144 +165,162 @@ export function MyTasksList({
               </tr>
               {!collapsed.has(group.id) &&
                 group.tasks.map((task) => (
-                  <tr key={task.key} className="border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover">
-                    <td className="px-3 py-2">
-                      <div className="flex min-w-0 items-center gap-2 pl-4">
-                        <button
-                          type="button"
-                          aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.name}`}
-                          aria-pressed={task.completed}
-                          disabled={busy.has(task.key) || updating.has(task.key) || task.organization.role < 15}
-                          onClick={() => void toggle(task)}
-                          className={`grid size-4 shrink-0 place-items-center rounded-full border disabled:opacity-50 ${task.completed ? "border-[#009E79] bg-[#009E79] text-white" : "border-[#A8B5C9]"}`}
-                        >
-                          {task.completed && <Check className="size-3" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void open(task)}
-                          className="min-w-0 truncate text-left hover:underline"
-                        >
-                          {task.name}
-                        </button>
-                      </div>
-                    </td>
-                    <td
-                      className={`px-2 py-2 text-12 ${task.due && task.due <= today && !task.completed ? "text-danger-primary" : "text-secondary"}`}
-                    >
-                      <TaskDueDateCell
-                        task={task}
-                        today={today}
-                        canEdit={
-                          task.organization.role >= 15 &&
-                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
-                        }
-                        busy={busy.has(task.key) || updating.has(task.key)}
-                        weekStartsOn={profile?.start_of_the_week}
-                        onChange={(target_date) =>
-                          void updateProperty(task, () =>
-                            task.personal
-                              ? personalTaskService.update(task.organization.slug, task.personal.id, { target_date })
-                              : issueService.patchIssue(
-                                  task.organization.slug,
-                                  task.project.project_id,
-                                  task.project.id,
-                                  {
-                                    target_date,
-                                  }
-                                )
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <TaskAssigneesCell
-                        task={task}
-                        userId={userId}
-                        canEdit={
-                          task.organization.role >= 15 &&
-                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
-                        }
-                        busy={busy.has(task.key) || updating.has(task.key)}
-                        onAdd={(memberId) => {
-                          const project = task.project;
-                          if (project)
-                            void updateProperty(task, () =>
-                              issueService.patchIssue(task.organization.slug, project.project_id, project.id, {
-                                assignee_ids: [...project.assignee_ids, memberId],
+                  <Fragment key={task.key}>
+                    <tr className="border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover">
+                      <td className="px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <MyTaskExpand
+                            task={task}
+                            expanded={expanded.has(task.key)}
+                            onExpand={() =>
+                              setExpanded((previous) => {
+                                const next = new Set(previous);
+                                if (next.has(task.key)) next.delete(task.key);
+                                else next.add(task.key);
+                                return next;
                               })
-                            );
-                        }}
-                      />
-                    </td>
-                    <td className="truncate px-2 py-2 text-12">
-                      <span className={task.organization.is_personal ? "text-[#C45716]" : "text-[#9855FF]"}>
-                        • {task.organization.is_personal ? "Personal" : task.organization.name}
-                      </span>
-                    </td>
-                    <td className="truncate px-2 py-2 text-12">
-                      {task.project ? (
-                        <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded bg-layer-1 px-2 py-1">
-                          <span className="size-2 shrink-0 rounded-sm bg-[#009E79]" />
-                          <span className="truncate">{task.project.project_name}</span>
+                            }
+                          />
+                          <button
+                            type="button"
+                            aria-label={`${task.completed ? "Reopen" : "Complete"} ${task.name}`}
+                            aria-pressed={task.completed}
+                            disabled={busy.has(task.key) || updating.has(task.key) || task.organization.role < 15}
+                            onClick={() => void toggle(task)}
+                            className={`grid size-4 shrink-0 place-items-center rounded-full border disabled:opacity-50 ${task.completed ? "border-[#009E79] bg-[#009E79] text-white" : "border-[#A8B5C9]"}`}
+                          >
+                            {task.completed && <Check className="size-3" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void open(task)}
+                            className="min-w-0 truncate text-left hover:underline"
+                          >
+                            {task.name}
+                          </button>
+                          <MyTaskCounts task={task} />
+                        </div>
+                      </td>
+                      <td
+                        className={`px-2 py-2 text-12 ${task.due && task.due <= today && !task.completed ? "text-danger-primary" : "text-secondary"}`}
+                      >
+                        <TaskDueDateCell
+                          task={task}
+                          today={today}
+                          canEdit={
+                            task.organization.role >= 15 &&
+                            (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                          }
+                          busy={busy.has(task.key) || updating.has(task.key)}
+                          weekStartsOn={profile?.start_of_the_week}
+                          onChange={(target_date) =>
+                            void updateProperty(task, () =>
+                              task.personal
+                                ? personalTaskService.update(task.organization.slug, task.personal.id, { target_date })
+                                : issueService.patchIssue(
+                                    task.organization.slug,
+                                    task.project.project_id,
+                                    task.project.id,
+                                    {
+                                      target_date,
+                                    }
+                                  )
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <TaskAssigneesCell
+                          task={task}
+                          userId={userId}
+                          canEdit={
+                            task.organization.role >= 15 &&
+                            (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                          }
+                          busy={busy.has(task.key) || updating.has(task.key)}
+                          onAdd={(memberId) => {
+                            const project = task.project;
+                            if (project)
+                              void updateProperty(task, () =>
+                                issueService.patchIssue(task.organization.slug, project.project_id, project.id, {
+                                  assignee_ids: [...project.assignee_ids, memberId],
+                                })
+                              );
+                          }}
+                        />
+                      </td>
+                      <td className="truncate px-2 py-2 text-12">
+                        <span className={task.organization.is_personal ? "text-[#C45716]" : "text-[#9855FF]"}>
+                          • {task.organization.is_personal ? "Personal" : task.organization.name}
                         </span>
-                      ) : (
-                        <span className="text-secondary">No Project</span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2">
-                      <TaskPriorityCell
-                        task={task}
-                        canEdit={
-                          task.organization.role >= 15 &&
-                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
-                        }
-                        busy={busy.has(task.key) || updating.has(task.key)}
-                        onChange={(priority) =>
-                          void updateProperty(task, () =>
-                            task.personal
-                              ? personalTaskService.update(task.organization.slug, task.personal.id, { priority })
-                              : issueService.patchIssue(
+                      </td>
+                      <td className="truncate px-2 py-2 text-12">
+                        {task.project ? (
+                          <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded bg-layer-1 px-2 py-1">
+                            <span className="size-2 shrink-0 rounded-sm bg-[#009E79]" />
+                            <span className="truncate">{task.project.project_name}</span>
+                          </span>
+                        ) : (
+                          <span className="text-secondary">No Project</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        <TaskPriorityCell
+                          task={task}
+                          canEdit={
+                            task.organization.role >= 15 &&
+                            (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                          }
+                          busy={busy.has(task.key) || updating.has(task.key)}
+                          onChange={(priority) =>
+                            void updateProperty(task, () =>
+                              task.personal
+                                ? personalTaskService.update(task.organization.slug, task.personal.id, { priority })
+                                : issueService.patchIssue(
+                                    task.organization.slug,
+                                    task.project.project_id,
+                                    task.project.id,
+                                    { priority }
+                                  )
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <TaskStatusCell
+                          task={task}
+                          canEdit={
+                            task.organization.role >= 15 &&
+                            (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                          }
+                          busy={busy.has(task.key) || updating.has(task.key)}
+                          onPersonalChange={(status) => {
+                            const personal = task.personal;
+                            if (personal)
+                              void updateProperty(task, () =>
+                                personalTaskService.update(task.organization.slug, personal.id, { status })
+                              );
+                          }}
+                          onProjectChange={(fieldId, value) => {
+                            const project = task.project;
+                            if (project)
+                              void updateProperty(task, () =>
+                                customFields.setValue(
                                   task.organization.slug,
-                                  task.project.project_id,
-                                  task.project.id,
-                                  { priority }
+                                  project.project_id,
+                                  project.id,
+                                  fieldId,
+                                  value
                                 )
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <TaskStatusCell
-                        task={task}
-                        canEdit={
-                          task.organization.role >= 15 &&
-                          (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
-                        }
-                        busy={busy.has(task.key) || updating.has(task.key)}
-                        onPersonalChange={(status) => {
-                          const personal = task.personal;
-                          if (personal)
-                            void updateProperty(task, () =>
-                              personalTaskService.update(task.organization.slug, personal.id, { status })
-                            );
-                        }}
-                        onProjectChange={(fieldId, value) => {
-                          const project = task.project;
-                          if (project)
-                            void updateProperty(task, () =>
-                              customFields.setValue(
-                                task.organization.slug,
-                                project.project_id,
-                                project.id,
-                                fieldId,
-                                value
-                              )
-                            );
-                        }}
-                      />
-                    </td>
-                  </tr>
+                              );
+                          }}
+                        />
+                      </td>
+                    </tr>
+                    {expanded.has(task.key) && Boolean(task.project?.subtask_count) && (
+                      <MySubtasks task={task} open={(child) => void open(child)} />
+                    )}
+                  </Fragment>
                 ))}
               {!collapsed.has(group.id) && canCreate && (
                 <tr className="border-b border-subtle bg-surface-1">

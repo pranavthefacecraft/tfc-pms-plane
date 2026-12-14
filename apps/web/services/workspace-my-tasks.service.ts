@@ -42,7 +42,12 @@ export type TMyTaskListItem = TMyTask & {
   section_id: string | null;
   section_name: string | null;
   start_date: string | null;
+  comment_count?: number;
+  attachment_count?: number;
+  subtask_count?: number;
 };
+
+export type TMySubtask = { id: string; name: string };
 
 export type TMyTasksParams = {
   tab: TMyTasksTab;
@@ -85,6 +90,13 @@ export class MyTasksService extends APIService {
 
   async files(workspaceSlug: string): Promise<TMyTaskFile[]> {
     const response = await this.get(`/api/workspaces/${workspaceSlug}/my-tasks/`, { params: { view: "files" } });
+    return response.data.results;
+  }
+
+  async subtasks(workspaceSlug: string, parentId: string): Promise<TMySubtask[]> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/my-tasks/`, {
+      params: { view: "subtasks", parent: parentId },
+    });
     return response.data.results;
   }
 

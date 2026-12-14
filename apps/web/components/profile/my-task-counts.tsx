@@ -1,0 +1,98 @@
+import useSWR from "swr";
+import { ChevronDown, ChevronRight, GitBranch, MessageSquare, Paperclip } from "lucide-react";
+import type { TProfileTask } from "@/hooks/use-my-profile";
+import { MyTasksService } from "@/services/workspace-my-tasks.service";
+
+const service = new MyTasksService();
+
+export function MyTaskExpand({
+  task,
+  expanded,
+  onExpand,
+}: {
+  task: TProfileTask;
+  expanded: boolean;
+  onExpand: () => void;
+}) {
+  if (!task.project?.subtask_count) return <span aria-hidden="true" className="size-4 shrink-0" />;
+  return (
+    <button
+      type="button"
+      className="grid size-4 shrink-0 place-items-center text-secondary"
+      aria-label={`${expanded ? "Collapse" : "Expand"} subtasks for ${task.name}`}
+      aria-expanded={expanded}
+      onClick={onExpand}
+    >
+      {expanded ? (
+        <ChevronDown className="size-3.5" aria-hidden="true" />
+      ) : (
+        <ChevronRight className="size-3.5" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
+export function MyTaskCounts({ task }: { task: TProfileTask }) {
+  if (!task.project) return null;
+  const { attachment_count, comment_count, subtask_count } = task.project;
+  if (!attachment_count && !comment_count && !subtask_count) return null;
+  return (
+    <span className="ml-auto inline-flex min-h-5 shrink-0 items-center gap-2 rounded-md bg-[#EAF2FF] px-2 text-12 font-medium text-[#135DDD]">
+      {Boolean(attachment_count) && (
+        <span className="inline-flex items-center gap-1" aria-label={`${attachment_count} attachments`}>
+          <Paperclip className="size-4" aria-hidden="true" /> {attachment_count}
+        </span>
+      )}
+      {Boolean(comment_count) && (
+        <span className="inline-flex items-center gap-1" aria-label={`${comment_count} comments`}>
+          <MessageSquare className="size-4" aria-hidden="true" /> {comment_count}
+        </span>
+      )}
+      {Boolean(subtask_count) && (
+        <span className="inline-flex items-center gap-1" aria-label={`${subtask_count} subtasks`}>
+          <GitBranch className="size-4" aria-hidden="true" /> {subtask_count}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function MySubtasks({ task, open }: { task: TProfileTask; open: (task: TProfileTask) => void }) {
+  const project = task.project;
+  const { data, error, mutate } = useSWR(
+    project ? ["my-task-subtasks", task.organization.slug, project.id] : null,
+    () => service.subtasks(task.organization.slug, project!.id)
+  );
+  return (
+    <tr className="border-b border-subtle bg-surface-1">
+      <td colSpan={7} className="py-2 pl-12 text-12">
+        {error ? (
+          <span role="alert">
+            Could not load subtasks.{" "}
+            <button type="button" className="text-[#135DDD] underline" onClick={() => void mutate()}>
+              Retry
+            </button>
+          </span>
+        ) : !data ? (
+          <span role="status">Loading subtasks...</span>
+        ) : data.length ? (
+          <ul className="space-y-2">
+            {data.map((child) => (
+              <li key={child.id}>
+                <button
+                  type="button"
+                  className="text-left hover:underline"
+                  onClick={() => project && open({ ...task, name: child.name, project: { ...project, id: child.id } })}
+                >
+                  {child.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-secondary">No subtasks available.</span>
+        )}
+      </td>
+    </tr>
+  );
+}

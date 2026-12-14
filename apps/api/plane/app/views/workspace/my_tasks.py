@@ -7,7 +7,9 @@ from datetime import date, timedelta
 
 # Django imports
 from django.contrib.postgres.aggregates import ArrayAgg
-from django.db.models import Case, CharField, F, OuterRef, Q, Subquery, Value, When
+from django.core.exceptions import ValidationError
+from django.db.models import Case, CharField, Count, F, IntegerField, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 # Third party imports
@@ -16,7 +18,7 @@ from rest_framework.response import Response
 
 # Module imports
 from plane.app.permissions import ROLE, allow_permission
-from plane.db.models import FileAsset, Issue, IssueLink, ProjectMember, State
+from plane.db.models import FileAsset, Issue, IssueComment, IssueLink, ProjectMember, State
 from plane.app.views.project.task_status import task_status_names
 
 from ..base import BaseAPIView
@@ -140,6 +142,21 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
 
         if request.GET.get("view") == "files":
             return Response({"results": self._files(slug, base_queryset)}, status=status.HTTP_200_OK)
+
+        if request.GET.get("view") == "subtasks":
+            parent_id = request.GET.get("parent")
+            try:
+                parent = base_queryset.filter(id=parent_id).select_related("project").first()
+            except (ValueError, TypeError, ValidationError):
+                parent = None
+            if parent is None:
+                return Response({"error": "Task not found"}, status=status.HTTP_404_NOT_FOUND)
+            children = Issue.issue_objects.filter(parent=parent, project_id=parent.project_id, workspace__slug=slug)
+            if not parent.project.guest_view_all_features and ProjectMember.objects.filter(
+                project_id=parent.project_id, member=request.user, role=ROLE.GUEST.value, is_active=True
+            ).exists():
+                children = children.filter(created_by=request.user)
+            return Response({"results": list(children.order_by("sort_order", "id").values("id", "name"))})
 
         if request.GET.get("view") in ("schedule", "activity"):
             is_activity = request.GET.get("view") == "activity"
@@ -269,6 +286,23 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
             "default_state_id",
         ]
         if list_view:
+            comments = (
+                IssueComment.objects.filter(issue_id=OuterRef("id"), deleted_at__isnull=True)
+                .order_by().values("issue_id").annotate(total=Count("id")).values("total")
+            )
+            attachments = (
+                FileAsset.objects.filter(
+                    issue_id=OuterRef("id"), entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                    is_uploaded=True, is_deleted=False,
+                )
+                .order_by().values("issue_id").annotate(total=Count("id")).values("total")
+            )
+            children = Issue.issue_objects.filter(parent_id=OuterRef("id"), project_id=OuterRef("project_id"))
+            child_counts = children.order_by().values("parent_id").annotate(total=Count("id")).values("total")
+            guest_child_counts = (
+                children.filter(created_by=request.user)
+                .order_by().values("parent_id").annotate(total=Count("id")).values("total")
+            )
             results_queryset = results_queryset.annotate(
                 project_name=F("project__name"),
                 section_name=Case(
@@ -288,10 +322,21 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                         is_active=True,
                     ).values("role")[:1]
                 ),
+                comment_count=Coalesce(Subquery(comments, output_field=IntegerField()), Value(0)),
+                attachment_count=Coalesce(Subquery(attachments, output_field=IntegerField()), Value(0)),
+                subtask_count=Case(
+                    When(
+                        project_role=ROLE.GUEST.value,
+                        project__guest_view_all_features=False,
+                        then=Coalesce(Subquery(guest_child_counts, output_field=IntegerField()), Value(0)),
+                    ),
+                    default=Coalesce(Subquery(child_counts, output_field=IntegerField()), Value(0)),
+                    output_field=IntegerField(),
+                ),
             )
             fields += [
                 "project_name", "assignee_ids", "section_id", "section_name", "start_date", "created_at",
-                "updated_at", "project_role",
+                "updated_at", "project_role", "comment_count", "attachment_count", "subtask_count",
             ]
         results = list(results_queryset.values(*fields)[offset : offset + limit])
         if list_view:

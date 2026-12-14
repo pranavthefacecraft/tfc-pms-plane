@@ -528,6 +528,85 @@ it("opens and completes tasks in their source organisations", async () => {
   await click("Complete Other task");
   expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { state_id: "done" });
 });
+
+it("shows tasks from other organisations in board, calendar, and timeline and updates their source", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : []
+  );
+  state.personal.mockResolvedValue([]);
+  await render();
+  expect(host.querySelector("tbody")?.textContent).not.toContain("Other task");
+  expect(host.querySelector('tbody[aria-label="Due Today"]')?.textContent).toContain("Other task");
+  await click("Board");
+  expect(column("Due Today")?.textContent).toContain("Other task");
+  await click("Other task");
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
+  await drag("Other task", "Later");
+  expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { target_date: "2026-11-04" });
+  await click("Task Calendar");
+  expect(day("Saturday, 31 October 2026")?.textContent).toContain("Other task");
+  await click("Timeline");
+  expect(host.querySelector('section[aria-label="Task timeline"]')?.textContent).toContain("Other task");
+  await click("Reschedule Other task");
+  expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", {
+    start_date: "2026-11-02",
+    target_date: "2026-11-05",
+  });
+});
+
+it("keeps other organisations' guest tasks read-only on board and timeline", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 5,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Guest task" }] : []
+  );
+  state.personal.mockResolvedValue([]);
+  await render();
+  await click("Board");
+  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Guest task"]')?.draggable).toBe(false);
+  await click("Timeline");
+  const reschedule = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Reschedule Guest task"
+  );
+  expect(reschedule?.disabled).toBe(true);
+});
+
+it("opens and reschedules personal tasks in their source organisation", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockResolvedValue([]);
+  state.personal.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...personal, id: "other-private", name: "Other personal task" }] : []
+  );
+  await render();
+  await click("Board");
+  expect(column("No Due Date")?.textContent).toContain("Other personal task");
+  await click("Other personal task");
+  expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Other personal task");
+  await drag("Other personal task", "Due Today");
+  expect(state.update).toHaveBeenCalledWith("other", "other-private", { target_date: "2026-10-31" });
+});
+
 it("reports load failure separately from an empty list and supports retry", async () => {
   state.assigned.mockRejectedValue(new Error("offline"));
   await render();
@@ -864,6 +943,55 @@ const fileBase = {
   project_identifier: "WEB",
   state_group: "started" as const,
 };
+it("loads files for tasks from their source organisations", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, name: "Other task" }] : [project]
+  );
+  state.files.mockImplementation(async (slug: string) => [
+    { ...fileBase, id: "same", kind: "link", name: `${slug} file`, mime_type: "", url: "https://example.com" },
+  ]);
+  await render();
+  await click("Files");
+  const section = host.querySelector('section[aria-label="Task files"]');
+  expect(section?.querySelectorAll("article")).toHaveLength(2);
+  expect(section?.textContent).toContain("team file");
+  expect(section?.textContent).toContain("other file");
+  const other = [...(section?.querySelectorAll("article") ?? [])].find((item) =>
+    item.textContent?.includes("other file")
+  );
+  await act(() => other?.querySelector("button")?.click());
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "assigned" });
+});
+
+it("reports and retries a file loading failure in any organisation", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.files.mockImplementation(async (slug: string) => {
+    if (slug === "other") throw new Error("offline");
+    return [];
+  });
+  await render();
+  await click("Files");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load files");
+  state.files.mockResolvedValue([]);
+  await click("Retry");
+  expect(host.querySelector('section[aria-label="Task files"]')?.textContent).toContain("No files or links yet");
+});
+
 it("shows task attachments and links on the files tab with type filters and search", async () => {
   state.files.mockResolvedValue([
     { ...fileBase, id: "img", kind: "attachment", name: "image.png", mime_type: "image/png", url: "/api/assets/img/" },

@@ -63,12 +63,15 @@ export function useMyProfileTasks(organizations: IWorkspace[], userId?: string) 
   const refresh = async (workspaceSlug: string) => {
     await Promise.all([
       result.mutate(),
-      globalMutate(
-        (key) =>
-          Array.isArray(key) &&
-          (key[0] === "global-activity" ||
+      globalMutate((key) =>
+        Array.isArray(key)
+          ? key[0] === "global-activity" ||
+            (key[0] === "my-tasks-files" && Array.isArray(key[1]) && key[1].includes(workspaceSlug)) ||
             (["my-tasks-list", "personal-tasks", "activity-schedule"].includes(String(key[0])) &&
-              key[1] === workspaceSlug))
+              key[1] === workspaceSlug)
+          : typeof key === "string" &&
+            (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
+              key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`))
       ),
     ]);
   };

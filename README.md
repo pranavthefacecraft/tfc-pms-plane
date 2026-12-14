@@ -289,8 +289,10 @@ use fixed date groups: Overdue, Due Today, Due Soon (1–3 days), Later (more th
 3 days), and No Due Date. All tasks, including completed tasks, are grouped by
 due date in the user's timezone. List groups can be collapsed; sorting applies within
 each group. Each expanded group offers Add Task with a matching due date preselected.
-Tasks open and update in their
-source organisation. The other views remain scoped to the current organisation.
+Project tasks show nonzero attachment, comment and subtask counts; subtasks can be
+expanded to open their details. Tasks open and update in their source organisation.
+Board, Task Calendar, Timeline and Files also include tasks
+from accessible organisations; calendar entries require a date in the displayed period.
 The page includes search, a checkbox Filter panel (Due date: Overdue, Today, Next 7
 days, No due date, Custom date range; Account; Project; Status) applied with Apply
 and cleared with Reset, editable due dates, project assignees, priority and status, completion/reopen
@@ -315,7 +317,7 @@ and are counted below the calendar. Timeline reuses the project work-item timeli
 project state colour (personal tasks are blue), dragging or resizing a bar saves the
 task's start/due dates, and undated tasks can be given dates by clicking their row.
 Files collects the attachments and links of your assigned project tasks (newest
-first, up to 300) as Asana-style cards with image previews; cards open the file or
+first, up to 300 per organisation) as Asana-style cards with image previews; cards open the file or
 link in a new tab, the task name opens the task, and All/Images/Documents/Links plus
 the page filters and search (by file, link or task name) narrow the list. Personal
 tasks have no attachments, so they contribute no files.

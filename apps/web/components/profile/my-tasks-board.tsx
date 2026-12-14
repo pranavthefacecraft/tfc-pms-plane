@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { renderFormattedDate } from "@plane/utils";
+import type { TProfileTask } from "@/hooks/use-my-profile";
 import { TASK_DATE_GROUPS, taskDateGroup } from "./my-tasks-board.helpers";
-import type { TTaskDateGroup, TaskRow } from "./my-tasks-board.helpers";
+import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 
-function dueDetails(row: TaskRow, today: string) {
+function dueDetails(row: TProfileTask, today: string) {
   if (!row.due) return null;
   if (row.due === today) return { label: "Due today", className: "text-[#E5484D]" };
   const overdue = !row.completed && row.due < today;
@@ -20,12 +21,12 @@ function BoardCard({
   onDragStart,
   onDragEnd,
 }: {
-  row: TaskRow;
+  row: TProfileTask;
   today: string;
   busy: boolean;
   canMove: boolean;
-  onOpen: (row: TaskRow) => void;
-  onDragStart: (row: TaskRow) => void;
+  onOpen: (row: TProfileTask) => void;
+  onDragStart: (row: TProfileTask) => void;
   onDragEnd: () => void;
 }) {
   const due = dueDetails(row, today);
@@ -67,17 +68,17 @@ export function MyTasksBoard({
   canMove,
   renderAddTask,
 }: {
-  rows: TaskRow[];
+  rows: TProfileTask[];
   today: string;
   busy: Set<string>;
-  onOpen: (row: TaskRow) => void;
-  onMove: (row: TaskRow, column: TTaskDateGroup) => Promise<void>;
-  canMove: (row: TaskRow) => boolean;
+  onOpen: (row: TProfileTask) => void;
+  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<void>;
+  canMove: (row: TProfileTask) => boolean;
   renderAddTask?: (column: (typeof TASK_DATE_GROUPS)[number]) => ReactNode;
 }) {
-  const dragging = useRef<TaskRow | null>(null);
+  const dragging = useRef<TProfileTask | null>(null);
   const [over, setOver] = useState<TTaskDateGroup | null>(null);
-  const grouped = new Map<TTaskDateGroup, TaskRow[]>(TASK_DATE_GROUPS.map((column) => [column.id, []]));
+  const grouped = new Map<TTaskDateGroup, TProfileTask[]>(TASK_DATE_GROUPS.map((column) => [column.id, []]));
   for (const row of rows) {
     grouped.get(taskDateGroup(row.due, today))?.push(row);
   }
