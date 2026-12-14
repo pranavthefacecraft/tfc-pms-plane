@@ -7,15 +7,8 @@
 import { useState } from "react";
 import { Filter } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
-import {
-  ACCOUNT_OPTIONS,
-  DUE_OPTIONS,
-  EMPTY_FILTERS,
-  STATUS_OPTIONS,
-  filterCount,
-  toggleValue,
-} from "./my-tasks-filters.helpers";
-import type { TTaskFilters } from "./my-tasks-filters.helpers";
+import { EMPTY_FILTERS, TASK_FILTER_OPTIONS, filterCount, toggleValue } from "./my-tasks-filters.helpers";
+import type { TTaskFilterId, TTaskFilters } from "./my-tasks-filters.helpers";
 
 type TOption = { readonly id: string; readonly label: string };
 
@@ -54,17 +47,18 @@ export function CheckboxGroup({
 export function TaskFilters({
   filters,
   onApply,
-  projects,
+  organizations,
 }: {
   filters: TTaskFilters;
   onApply: (filters: TTaskFilters) => void;
-  projects: [string, string][];
+  organizations: { id: string; label: string }[];
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const count = filterCount(filters);
-  const toggle = (key: "due" | "accounts" | "projects" | "statuses", id: string) =>
-    setDraft((previous) => ({ ...previous, [key]: toggleValue<string>(previous[key], id) }));
+  const excludedOrganizations = new Set(draft.excludedOrganizations);
+  const toggleTaskFilter = (id: TTaskFilterId) =>
+    setDraft((previous) => ({ ...previous, taskFilters: toggleValue(previous.taskFilters, id) }));
   return (
     <Popover
       open={open}
@@ -89,60 +83,69 @@ export function TaskFilters({
         )}
       </PopoverTrigger>
       <PopoverContent variant="text" align="end" sideOffset={8} aria-label="Filter My Tasks">
-        <div className="flex max-h-[70vh] w-64 flex-col">
-          <div className="flex flex-col gap-5 overflow-y-auto pb-3">
-            <CheckboxGroup
-              title="Due date"
-              options={DUE_OPTIONS}
-              selected={draft.due}
-              onToggle={(id) => toggle("due", id)}
-            />
-            {draft.due.includes("custom") && (
-              <div className="-mt-2 grid grid-cols-2 gap-2 pl-7 text-12">
-                <label className="flex flex-col gap-1 text-secondary">
-                  From
+        <div className="flex max-h-[70vh] w-[280px] flex-col">
+          <h2 className="mb-3 text-14 font-semibold text-primary">Filter My Tasks</h2>
+          <div className="flex flex-col gap-4 overflow-y-auto pb-3">
+            <fieldset className="flex flex-col gap-2.5">
+              <legend className="mb-2 text-12 font-semibold text-secondary uppercase">Organisation</legend>
+              <label className="flex cursor-pointer items-center gap-3 text-13 text-primary">
+                <input
+                  type="checkbox"
+                  className="size-4 cursor-pointer rounded border-subtle accent-[#135DDD]"
+                  checked={!draft.excludePersonal}
+                  onChange={() => setDraft((previous) => ({ ...previous, excludePersonal: !previous.excludePersonal }))}
+                />
+                Personal
+              </label>
+              {organizations.map(({ id, label }) => (
+                <label key={id} className="flex cursor-pointer items-center gap-3 text-13 text-primary">
                   <input
-                    type="date"
-                    aria-label="Custom date from"
-                    className="rounded border border-subtle bg-surface-1 px-1.5 py-1 text-primary"
-                    value={draft.from}
-                    max={draft.to || undefined}
-                    onChange={(event) => setDraft((previous) => ({ ...previous, from: event.target.value }))}
+                    type="checkbox"
+                    className="size-4 cursor-pointer rounded border-subtle accent-[#135DDD]"
+                    checked={!excludedOrganizations.has(id)}
+                    onChange={() =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        excludedOrganizations: toggleValue(previous.excludedOrganizations, id),
+                      }))
+                    }
                   />
+                  {label}
                 </label>
-                <label className="flex flex-col gap-1 text-secondary">
-                  To
-                  <input
-                    type="date"
-                    aria-label="Custom date to"
-                    className="rounded border border-subtle bg-surface-1 px-1.5 py-1 text-primary"
-                    value={draft.to}
-                    min={draft.from || undefined}
-                    onChange={(event) => setDraft((previous) => ({ ...previous, to: event.target.value }))}
-                  />
+              ))}
+            </fieldset>
+            <fieldset className="flex flex-col gap-2.5">
+              <legend className="mb-2 text-12 font-semibold text-secondary uppercase">Task Filters</legend>
+              {TASK_FILTER_OPTIONS.map(({ id, label, description }) => (
+                <div key={id}>
+                  <label title={description} className="flex cursor-pointer items-center gap-3 text-13 text-primary">
+                    <input
+                      type="checkbox"
+                      aria-describedby={`task-filter-${id}`}
+                      className="size-4 cursor-pointer rounded border-subtle accent-[#135DDD]"
+                      checked={draft.taskFilters.includes(id)}
+                      onChange={() => toggleTaskFilter(id)}
+                    />
+                    {label}
+                  </label>
+                  <span id={`task-filter-${id}`} className="sr-only">
+                    {description}
+                  </span>
+                </div>
+              ))}
+            </fieldset>
+            <fieldset className="flex flex-col gap-2.5" aria-describedby="task-source-unavailable">
+              <legend className="mb-2 text-12 font-semibold text-secondary uppercase">Sources</legend>
+              {["PMS", "Clevdex"].map((source) => (
+                <label key={source} className="flex items-center gap-3 text-13 text-secondary">
+                  <input type="checkbox" className="size-4 accent-[#135DDD]" checked disabled readOnly />
+                  {source}
                 </label>
-              </div>
-            )}
-            <CheckboxGroup
-              title="Account"
-              options={ACCOUNT_OPTIONS}
-              selected={draft.accounts}
-              onToggle={(id) => toggle("accounts", id)}
-            />
-            {projects.length > 0 && (
-              <CheckboxGroup
-                title="Project"
-                options={projects.map(([id, label]) => ({ id, label }))}
-                selected={draft.projects}
-                onToggle={(id) => toggle("projects", id)}
-              />
-            )}
-            <CheckboxGroup
-              title="Status"
-              options={STATUS_OPTIONS}
-              selected={draft.statuses}
-              onToggle={(id) => toggle("statuses", id)}
-            />
+              ))}
+              <p id="task-source-unavailable" className="text-11 text-secondary">
+                Source filtering is unavailable.
+              </p>
+            </fieldset>
           </div>
           <div className="flex items-center justify-between border-t border-subtle pt-3">
             <button
@@ -156,7 +159,7 @@ export function TaskFilters({
               type="button"
               className="rounded bg-[#135DDD] px-4 py-1.5 text-13 font-medium text-white hover:bg-[#0F4FC0]"
               onClick={() => {
-                onApply(draft.due.includes("custom") ? draft : { ...draft, from: "", to: "" });
+                onApply(draft);
                 setOpen(false);
               }}
             >

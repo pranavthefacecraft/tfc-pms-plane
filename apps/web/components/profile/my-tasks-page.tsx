@@ -90,11 +90,8 @@ function useMyTasks(workspaceSlug: string) {
     }
   }, [peekIssue]);
   const rows = allTasks.data ?? [];
-  const projects = Array.from(
-    new Map(rows.flatMap((row) => (row.project ? [[row.project.project_id, row.project.project_name] as const] : [])))
-  );
   const today = zonedDateKey(currentTime, user?.user_timezone);
-  const scoped = rows.filter((row) => matchesTaskFilters(row, filters, today));
+  const scoped = rows.filter((row) => matchesTaskFilters(row, filters, today, user?.id));
   const visible = scoped.filter((row) => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const filtered = Boolean(query || filterCount(filters));
   const reset = () => {
@@ -172,7 +169,6 @@ function useMyTasks(workspaceSlug: string) {
     editing,
     setEditing,
     busy,
-    projects,
     scoped,
     visible,
     today,
@@ -344,7 +340,6 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
     editing,
     setEditing,
     busy,
-    projects,
     scoped,
     visible,
     today,
@@ -357,21 +352,23 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
   } = useMyTasks(workspaceSlug);
   const [layout, setLayout] = useState<TLayout>("list");
   const [sort, setSort] = useState<TaskSortOrder>("default");
-  const listRows = sortTasks(
-    (allTasks.data ?? []).filter(
-      (row) =>
-        matchesTaskFilters(row, filters, today) &&
-        row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    ),
-    sort,
-    today,
-    (row) => ({
-      name: row.name,
-      due: row.due,
-      completed: row.completed,
-      updatedAt: row.personal?.updated_at ?? row.project?.updated_at,
-    })
+  const projectOrganizationIds = new Set(
+    (allTasks.data ?? []).filter((row) => row.project).map((row) => row.organization.id)
   );
+  const filterOrganizations = organizations.filter(
+    (organization) => !organization.is_personal || projectOrganizationIds.has(organization.id)
+  );
+  const organizationNameCounts = new Map<string, number>();
+  for (const organization of filterOrganizations) {
+    const name = organization.name.toLocaleLowerCase();
+    organizationNameCounts.set(name, (organizationNameCounts.get(name) ?? 0) + 1);
+  }
+  const listRows = sortTasks(visible, sort, today, (row) => ({
+    name: row.name,
+    due: row.due,
+    completed: row.completed,
+    updatedAt: row.personal?.updated_at ?? row.project?.updated_at,
+  }));
   return (
     <div className="relative h-full">
       {/* The shared timeline's full-screen mode renders into this container. */}
@@ -401,7 +398,19 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               <span />
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <TaskFilters filters={filters} onApply={setFilters} projects={projects} />
+              <TaskFilters
+                filters={filters}
+                onApply={setFilters}
+                organizations={filterOrganizations.map((organization) => ({
+                  id: organization.id,
+                  label:
+                    (organizationNameCounts.get(organization.name.toLocaleLowerCase()) ?? 0) > 1
+                      ? `${organization.name} (${organization.slug})`
+                      : organization.is_personal || organization.name.toLocaleLowerCase() === "personal"
+                        ? `${organization.name} (organisation)`
+                        : organization.name,
+                }))}
+              />
               {layout === "list" && <TaskSortMenu value={sort} onChange={setSort} />}
               <TaskSearch query={query} setQuery={setQuery} />
             </div>

@@ -633,14 +633,6 @@ function checkbox(label: string) {
     .find((item) => item.textContent === label)
     ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
 }
-async function setDate(label: string, value: string) {
-  const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  await act(() => {
-    setter?.call(input, value);
-    input?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
 async function applyFilters(...labels: string[]) {
   await openFilters();
   for (const label of labels) {
@@ -681,29 +673,33 @@ it("sorts tasks within a group and restores their default order", async () => {
   expect(taskNames()).toEqual(["Website Builder", "Buy supplies"]);
 });
 
-it("filters with checkboxes by account, project and completion and resets", async () => {
+it("filters organisations only after applying and shows unavailable sources", async () => {
   await render();
   await openFilters();
-  expect(checkbox("Overdue")).toBeDefined();
-  expect(checkbox("Website Redesign")).toBeDefined();
+  expect(checkbox("Personal")?.checked).toBe(true);
+  expect(checkbox("Team")?.checked).toBe(true);
+  expect(checkbox("PMS")?.disabled).toBe(true);
+  expect(checkbox("Clevdex")?.disabled).toBe(true);
+  expect(document.body.textContent).toContain("Source filtering is unavailable.");
   await act(() => checkbox("Personal")?.click());
   expect(host.querySelectorAll("tbody td:first-child:not([colspan])")).toHaveLength(2);
   const apply = Array.from(document.querySelectorAll("button")).find((item) => item.textContent === "Apply");
   await act(() => apply?.click());
   expect(host.querySelector('button[aria-label^="Filter"]')?.getAttribute("aria-expanded")).toBe("false");
-  expect(rowNames()).toEqual([expect.stringContaining("Buy supplies")]);
+  expect(rowNames()).toEqual([expect.stringContaining("Website Builder")]);
   expect(host.querySelector('button[aria-label="Filter (1 active)"]')).not.toBeNull();
 });
 
 it("keeps applied checkboxes, resets them and clears filters from the empty state", async () => {
   await render();
-  await applyFilters("Personal", "Website Redesign");
+  await applyFilters("Personal", "Team");
   expect(host.textContent).toContain("No matching tasks");
   await openFilters();
-  expect(checkbox("Personal")?.checked).toBe(true);
+  expect(checkbox("Personal")?.checked).toBe(false);
   const reset = Array.from(document.querySelectorAll("button")).find((item) => item.textContent === "Reset");
   await act(() => reset?.click());
-  expect(checkbox("Personal")?.checked).toBe(false);
+  expect(checkbox("Personal")?.checked).toBe(true);
+  expect(checkbox("Team")?.checked).toBe(true);
   await act(() =>
     Array.from(document.querySelectorAll("button"))
       .find((item) => item.textContent === "Apply")
@@ -712,38 +708,44 @@ it("keeps applied checkboxes, resets them and clears filters from the empty stat
   expect(host.querySelectorAll("tbody td:first-child:not([colspan])")).toHaveLength(2);
   expect(host.querySelector('button[aria-label="Filter"]')).not.toBeNull();
 
-  await applyFilters("Completed");
+  await applyFilters("Due Date");
   expect(host.textContent).toContain("No matching tasks");
   await click("Clear filters");
   expect(host.querySelectorAll("tbody td:first-child:not([colspan])")).toHaveLength(2);
 });
 
-it("filters by due date checkboxes including a custom range", async () => {
+it("filters by due soon and combines task filters", async () => {
+  state.assigned.mockResolvedValue([{ ...project, target_date: "2026-11-03" }]);
   await render();
-  await applyFilters("Today");
+  await applyFilters("Due Date", "Completion Status", "Assigned To", "Status", "Project");
   expect(rowNames()).toEqual([expect.stringContaining("Website Builder")]);
-  await applyFilters("Today", "No due date");
-  expect(rowNames()).toEqual([expect.stringContaining("Buy supplies")]);
-  await applyFilters("No due date");
+  expect(host.querySelector('button[aria-label="Filter (5 active)"]')).not.toBeNull();
+});
+
+it("includes newly available organisations and distinguishes personal workspace projects", async () => {
+  state.workspaces.private = {
+    id: "private-workspace",
+    slug: "private-workspace",
+    name: "Personal",
+    role: 20,
+    is_personal: true,
+    created_at: "2026-01-01",
+  };
+  await render();
+  await applyFilters("Team");
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  await render();
   await openFilters();
-  expect(document.querySelector('input[aria-label="Custom date from"]')).toBeNull();
-  await act(() => checkbox("Custom date")?.click());
-  await setDate("Custom date from", "2026-10-01");
-  await setDate("Custom date to", "2026-10-31");
-  await act(() =>
-    Array.from(document.querySelectorAll("button"))
-      .find((item) => item.textContent === "Apply")
-      ?.click()
-  );
-  expect(rowNames()).toEqual([expect.stringContaining("Website Builder")]);
-  await openFilters();
-  await setDate("Custom date to", "2026-10-30");
-  await act(() =>
-    Array.from(document.querySelectorAll("button"))
-      .find((item) => item.textContent === "Apply")
-      ?.click()
-  );
-  expect(host.textContent).toContain("No matching tasks");
+  expect(checkbox("Team")?.checked).toBe(false);
+  expect(checkbox("Other organisation")?.checked).toBe(true);
+  expect(checkbox("Personal (organisation)")?.checked).toBe(true);
 });
 
 it("expands search from its icon, searches task names and clears a no-match search", async () => {
@@ -863,7 +865,7 @@ it("keeps guest project tasks clickable but not draggable", async () => {
 
 it("applies filters to the board", async () => {
   await openBoard();
-  await applyFilters("Company");
+  await applyFilters("Personal");
   expect(column("No Due Date")?.textContent).not.toContain("Buy supplies");
   expect(column("Due Today")?.textContent).toContain("Website Builder");
 });
@@ -928,7 +930,7 @@ it("shows filtered tasks on the timeline tab and saves rescheduled dates", async
     target_date: "2026-11-05",
   });
   expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "success", title: "Task rescheduled" }));
-  await applyFilters("Personal");
+  await applyFilters("Team");
   expect(host.querySelector('section[aria-label="Task timeline"]')?.textContent).not.toContain("Website Builder");
 });
 
@@ -1046,7 +1048,7 @@ it("shows task attachments and links on the files tab with type filters and sear
       ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   );
   expect(section()?.querySelectorAll("article")).toHaveLength(4);
-  await applyFilters("Personal");
+  await applyFilters("Team");
   expect(section()?.textContent).toContain("No files match your filters.");
 });
 

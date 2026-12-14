@@ -293,9 +293,15 @@ Project tasks show nonzero attachment, comment and subtask counts; subtasks can 
 expanded to open their details. Tasks open and update in their source organisation.
 Board, Task Calendar, Timeline and Files also include tasks
 from accessible organisations; calendar entries require a date in the displayed period.
-The page includes search, a checkbox Filter panel (Due date: Overdue, Today, Next 7
-days, No due date, Custom date range; Account; Project; Status) applied with Apply
-and cleared with Reset, editable due dates, project assignees, priority and status, completion/reopen
+The page includes search and a checkbox Filter panel, applied with Apply and cleared
+with Reset. Organisation checkboxes select project tasks from each organisation;
+Personal selects private tasks regardless of their owning organisation. All are
+selected by default. Task filters combine: Completion Status selects incomplete
+tasks, Assigned To selects tasks assigned to the current user (including private
+tasks), Status selects tasks with a status set, Due Date selects tasks due in 1–3
+days, and Project selects project tasks. PMS and Clevdex source filters are
+unavailable until source data is supported. The page also includes editable due
+dates, project assignees, priority and status, completion/reopen
 actions and the existing task editors. Project statuses use the project's Status
 custom field. Personal statuses are independent of completion and can be No Status,
 On Track, Needs Attention, At Risk, Blocked, On Hold or Completed. Moving a personal
