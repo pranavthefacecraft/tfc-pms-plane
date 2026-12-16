@@ -34,12 +34,14 @@ export function MyTaskExpand({
   );
 }
 
-export function MyTaskCounts({ task }: { task: TProfileTask }) {
+export function MyTaskCounts({ task, centered = false }: { task: TProfileTask; centered?: boolean }) {
   if (!task.project) return null;
   const { attachment_count, comment_count, subtask_count } = task.project;
   if (!attachment_count && !comment_count && !subtask_count) return null;
   return (
-    <span className="ml-auto inline-flex min-h-5 shrink-0 items-center gap-2 rounded-md bg-[#EAF2FF] px-2 text-12 font-medium text-[#135DDD]">
+    <span
+      className={`${centered ? "" : "ml-auto"} inline-flex min-h-5 shrink-0 items-center gap-2 rounded-md bg-[#EAF2FF] px-2 text-12 font-medium text-[#135DDD]`}
+    >
       {Boolean(attachment_count) && (
         <span className="inline-flex items-center gap-1" aria-label={`${attachment_count} attachments`}>
           <Paperclip className="size-4" aria-hidden="true" /> {attachment_count}

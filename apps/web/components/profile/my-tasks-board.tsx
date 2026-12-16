@@ -116,7 +116,7 @@ function BoardSubtasks({
                 checked={child.state_group === "completed"}
                 disabled={!canEdit || busy}
                 onChange={() => void toggle(child)}
-                className="accent-[#135DDD]"
+                className="size-4 shrink-0 cursor-pointer accent-[#135DDD] disabled:cursor-not-allowed disabled:opacity-50"
               />
               <button
                 type="button"
@@ -221,12 +221,12 @@ function BoardProjectDetails({
               onClick={() => setExpanded(!expanded)}
               className="flex w-full items-center justify-center rounded bg-[#EAF2FF] text-[#135DDD]"
             >
-              <MyTaskCounts task={row} />
-              {expanded ? <ChevronDown className="mr-auto size-3" /> : <ChevronRight className="mr-auto size-3" />}
+              <MyTaskCounts task={row} centered />
+              {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
             </button>
           ) : (
             <div className="flex justify-center rounded bg-[#EAF2FF]">
-              <MyTaskCounts task={row} />
+              <MyTaskCounts task={row} centered />
             </div>
           )}
         </div>
@@ -318,7 +318,7 @@ export function MyTasksBoard({
   onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<boolean>;
   canMove: (row: TProfileTask) => boolean;
   refresh: (workspaceSlug: string) => Promise<void>;
-  renderAddTask?: (column: (typeof TASK_DATE_GROUPS)[number]) => ReactNode;
+  renderAddTask?: (column: (typeof TASK_DATE_GROUPS)[number], isEmpty: boolean) => ReactNode;
 }) {
   const dragging = useRef<TProfileTask | null>(null);
   const [over, setOver] = useState<TTaskDateGroup | null>(null);
@@ -356,27 +356,31 @@ export function MyTasksBoard({
                 {items.length}
               </span>
             </header>
-            <div className="flex min-h-16 flex-col gap-2 overflow-y-auto">
-              {items.map((row) => (
-                <BoardCard
-                  key={row.key}
-                  row={row}
-                  today={today}
-                  busy={busy.has(row.key)}
-                  canMove={canMove(row)}
-                  refresh={refresh}
-                  onOpen={onOpen}
-                  onDragStart={(item) => {
-                    dragging.current = item;
-                  }}
-                  onDragEnd={() => {
-                    dragging.current = null;
-                    setOver(null);
-                  }}
-                />
-              ))}
-            </div>
-            {renderAddTask && <div className="mt-2">{renderAddTask(column)}</div>}
+            {items.length > 0 && (
+              <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+                {items.map((row) => (
+                  <BoardCard
+                    key={row.key}
+                    row={row}
+                    today={today}
+                    busy={busy.has(row.key)}
+                    canMove={canMove(row)}
+                    refresh={refresh}
+                    onOpen={onOpen}
+                    onDragStart={(item) => {
+                      dragging.current = item;
+                    }}
+                    onDragEnd={() => {
+                      dragging.current = null;
+                      setOver(null);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            {renderAddTask && (
+              <div className={items.length ? "mt-2" : undefined}>{renderAddTask(column, !items.length)}</div>
+            )}
           </section>
         );
       })}

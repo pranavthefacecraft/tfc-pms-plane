@@ -4,6 +4,7 @@ import { useSWRConfig } from "swr";
 import { AddOutline } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
 import { useTranslation } from "@plane/i18n";
+import { cn } from "@plane/utils";
 import { personalTasksKey } from "@/services/personal-task.service";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import { NewTaskPanel } from "./new-task-panel";
@@ -49,11 +50,12 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
           type="button"
           aria-label={ariaLabel}
           onClick={() => setPersonalTaskOpen(true)}
-          className={
+          className={cn(
             appearance === "link"
               ? "inline-flex items-center gap-1 text-12 font-medium text-[#135DDD] hover:underline focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none"
-              : "flex w-full items-center justify-center gap-1.5 rounded bg-white py-1.5 text-12 text-[#135DDD] hover:bg-[#EEF4FF] focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none"
-          }
+              : "flex w-full items-center justify-center gap-1.5 rounded bg-white py-1.5 text-12 text-[#135DDD] hover:bg-[#EEF4FF] focus-visible:ring-2 focus-visible:ring-[#135DDD]/40 focus-visible:outline-none",
+            className
+          )}
         >
           <AddOutline className="size-3.5" />
           {label ?? t("add_work_item")}

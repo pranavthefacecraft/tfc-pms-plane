@@ -128,8 +128,20 @@ vi.mock("./my-tasks-timeline", () => ({
   ),
 }));
 vi.mock("./create-task-button", () => ({
-  ProfileCreateTaskButton: ({ ariaLabel, defaultDueDate }: { ariaLabel?: string; defaultDueDate?: string | null }) => (
-    <button aria-label={ariaLabel} data-due={defaultDueDate === null ? "none" : defaultDueDate}>
+  ProfileCreateTaskButton: ({
+    ariaLabel,
+    defaultDueDate,
+    appearance,
+  }: {
+    ariaLabel?: string;
+    defaultDueDate?: string | null;
+    appearance?: string;
+  }) => (
+    <button
+      aria-label={ariaLabel}
+      data-appearance={appearance}
+      data-due={defaultDueDate === null ? "none" : defaultDueDate}
+    >
       Add task
     </button>
   ),
@@ -1059,6 +1071,12 @@ it("shows fixed date groups on the board, including empty groups", async () => {
   expect(column("Due Today")?.textContent).toContain("Due today");
   expect(column("Due Today")?.textContent).toContain("Website Redesign");
   expect(column("Due Soon")?.querySelector("header")?.textContent).toContain("0");
+  expect(
+    column("Due Soon")?.querySelector('[aria-label="Add task in Due Soon"]')?.getAttribute("data-appearance")
+  ).toBe("inline");
+  expect(
+    column("Due Today")?.querySelector('[aria-label="Add task in Due Today"]')?.getAttribute("data-appearance")
+  ).toBe("link");
   expect(column("No Due Date")?.querySelector("header")?.lastElementChild?.textContent).toBe("1");
   expect(host.textContent).not.toContain("Add Stage");
   expect(column("Due Today")?.querySelector('[aria-label="Add task in Due Today"]')?.getAttribute("data-due")).toBe(
@@ -1094,6 +1112,25 @@ it("shows project counts and expands subtasks with priority and completion", asy
   expect(state.patch).toHaveBeenCalledWith("team", "project", "child-a", { state_id: "done" });
   await click("Collapse subtasks for Website Builder");
   expect(card?.textContent).not.toContain("Build homepage");
+});
+
+it("completes and reopens a board subtask", async () => {
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 1 }]);
+  let stateGroup = "started";
+  state.subtasks.mockImplementation(async () => [
+    { id: "child", name: "Build homepage", priority: "none", state_group: stateGroup },
+  ]);
+  state.patch.mockImplementation(async (_slug: string, _project: string, _id: string, data: { state_id: string }) => {
+    stateGroup = data.state_id === "done" ? "completed" : "unstarted";
+  });
+  await openBoard();
+  await click("Expand subtasks for Website Builder");
+  await act(() => host.querySelector<HTMLInputElement>('[aria-label="Complete Build homepage"]')?.click());
+  expect(state.patch).toHaveBeenLastCalledWith("team", "project", "child", { state_id: "done" });
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Reopen Build homepage"]')?.checked).toBe(true);
+  await act(() => host.querySelector<HTMLInputElement>('[aria-label="Reopen Build homepage"]')?.click());
+  expect(state.patch).toHaveBeenLastCalledWith("team", "project", "child", { state_id: "todo" });
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Complete Build homepage"]')?.checked).toBe(false);
 });
 
 it("creates a subtask for the correct project and reports failures", async () => {

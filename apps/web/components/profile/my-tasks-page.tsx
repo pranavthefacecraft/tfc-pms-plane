@@ -228,12 +228,13 @@ function BoardView({
         refresh={refresh}
         renderAddTask={
           userId
-            ? (column) => (
+            ? (column, isEmpty) => (
                 <ProfileCreateTaskButton
                   workspaceSlug={workspaceSlug}
                   userId={userId}
                   label="Add task"
-                  appearance="link"
+                  appearance={isEmpty ? "inline" : "link"}
+                  className={isEmpty ? "justify-start bg-[#EAF2FF] px-8 hover:bg-[#DFEBFF]" : undefined}
                   ariaLabel={`Add task in ${column.label}`}
                   defaultDueDate={dateForTaskGroup(column.id, today)}
                 />
