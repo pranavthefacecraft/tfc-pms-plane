@@ -140,6 +140,9 @@ One-time setup by a repository/server administrator:
    access; provision this account under your organization's security policy.
    Ensure the firewall permits the authorized runner to reach SSH. The server
    requires Bash, `flock`, Docker Compose v2 and `curl`.
+5. Add the **repository secrets** `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+   for Docker Hub image pulls. Use a token with public repository read-only
+   access; never put the token in source files or chat.
 
 To release: select Actions > Deploy TFC web manually > Run workflow, choose
 `preview`, and enter `deploy-web`. Approve the production job if required.
