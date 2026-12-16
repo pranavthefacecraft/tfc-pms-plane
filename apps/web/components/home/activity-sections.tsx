@@ -27,6 +27,7 @@ type TaskSectionProps = {
 };
 
 const panelClass = "rounded-xl border border-[#E2E6EF] bg-surface-1 dark:border-subtle";
+const panelPadding = "p-4 sm:p-5";
 const activitySortOptions = [
   { value: "default", label: "Default order" },
   { value: "due-asc", label: "Due / time (earliest first)" },
@@ -151,7 +152,7 @@ function ActivityTaskRow({
   const source = task.personal ?? task.project;
   return (
     <tr className="border-t border-[#E8EDF5] hover:bg-layer-1-hover dark:border-subtle">
-      <td className="py-3 pr-3">
+      <td className="py-3 pr-3 pl-4 sm:pl-5">
         <button type="button" className="block w-full text-left" onClick={() => onOpenTask(task)}>
           <span className={`flex items-center gap-1.5 text-13 font-medium ${task.completed ? "line-through" : ""}`}>
             {task.completed && <Check className="size-3 shrink-0" aria-label="Completed" />}
@@ -172,7 +173,7 @@ function ActivityTaskRow({
         <ActivityAssignees people={people} task={task} renderAssigneePicker={renderAssigneePicker} />
       </td>
       <td className="px-2 py-3">
-        <span className="dark:bg-emerald-950 dark:text-emerald-200 inline-block min-w-14 rounded-full bg-[#ECFDF5] px-3 py-0.5 text-11 text-[#00664F]">
+        <span className="dark:bg-emerald-950 dark:text-emerald-200 inline-block min-w-14 rounded-full bg-[#ECFDF5] px-3 py-0.5 text-center text-11 text-[#00664F]">
           PMS
         </span>
       </td>
@@ -192,7 +193,7 @@ function ActivityTaskRow({
           <span>No due date</span>
         )}
       </td>
-      <td className="py-1.5 text-center">
+      <td className="py-1.5 pr-4 text-center sm:pr-5">
         <Menu>
           <MenuTrigger
             render={
@@ -291,29 +292,29 @@ export function TodayActivity({
             <div className="flex flex-wrap justify-center gap-2">{emptyActivityActions}</div>
           </div>
         ) : visibleTasks.length ? (
-          <div className="overflow-x-auto px-3 py-2">
+          <div className="overflow-x-auto py-4 sm:py-5">
             <table
               aria-label="Today's activity tasks"
               className="w-full min-w-[800px] table-fixed border-collapse text-left"
             >
               <thead>
                 <tr className="font-normal text-11 text-secondary">
-                  <th scope="col" className="font-normal w-[32%] py-2">
+                  <th scope="col" className="font-normal w-[32%] pt-0 pb-2 pl-4 sm:pl-5">
                     ACTIVITY
                   </th>
-                  <th scope="col" className="font-normal w-[16%] px-2 py-2">
+                  <th scope="col" className="font-normal w-[16%] px-2 pt-0 pb-2">
                     ORGANISATION
                   </th>
-                  <th scope="col" className="font-normal w-[15%] px-2 py-2">
+                  <th scope="col" className="font-normal w-[15%] px-2 pt-0 pb-2">
                     PEOPLE
                   </th>
-                  <th scope="col" className="font-normal w-[12%] px-2 py-2">
+                  <th scope="col" className="font-normal w-[12%] px-2 pt-0 pb-2">
                     SOURCE
                   </th>
-                  <th scope="col" className="font-normal w-[17%] px-2 py-2">
+                  <th scope="col" className="font-normal w-[17%] px-2 pt-0 pb-2">
                     DUE / TIME
                   </th>
-                  <th scope="col" className="font-normal w-[8%] py-2 text-center">
+                  <th scope="col" className="font-normal w-[8%] pt-0 pr-4 pb-2 text-center sm:pr-5">
                     ACTIONS
                   </th>
                 </tr>
@@ -488,7 +489,7 @@ export function ActivityCalendar({
   todayTasks: TOverviewTask[];
 } & TaskSectionProps) {
   return (
-    <section aria-labelledby="activity-calendar-title" className={`${panelClass} p-4 sm:p-5`}>
+    <section aria-labelledby="activity-calendar-title" className={`${panelClass} ${panelPadding}`}>
       {disabled && (
         <p id="calendar-disabled-reason" className="sr-only">
           Calendar is unavailable when there are no tasks today or in the displayed period.

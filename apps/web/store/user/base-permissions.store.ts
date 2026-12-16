@@ -51,7 +51,7 @@ export interface IBaseUserPermissionStore {
     onPermissionAllowed?: () => boolean
   ) => boolean;
   // actions
-  fetchUserWorkspaceInfo: (workspaceSlug: string) => Promise<IWorkspaceMemberMe>;
+  fetchUserWorkspaceInfo: (workspaceSlug: string, options?: { background?: boolean }) => Promise<IWorkspaceMemberMe>;
   leaveWorkspace: (workspaceSlug: string) => Promise<void>;
   fetchUserProjectInfo: (workspaceSlug: string, projectId: string) => Promise<TProjectMembership>;
   fetchUserProjectPermissions: (workspaceSlug: string) => Promise<IUserProjectsRole>;
@@ -234,23 +234,28 @@ export class BaseUserPermissionStore implements IBaseUserPermissionStore {
   /**
    * @description Fetches the user's workspace information
    * @param { string } workspaceSlug
+   * @param options.background Fetch without showing the workspace-wide loader.
    * @returns { Promise<IWorkspaceMemberMe | undefined> }
    */
-  fetchUserWorkspaceInfo = async (workspaceSlug: string): Promise<IWorkspaceMemberMe> => {
+  fetchUserWorkspaceInfo = async (
+    workspaceSlug: string,
+    options?: { background?: boolean }
+  ): Promise<IWorkspaceMemberMe> => {
+    const showLoader = !options?.background;
     try {
-      this.loader = true;
+      if (showLoader) this.loader = true;
       const response = await workspaceService.workspaceMemberMe(workspaceSlug);
       if (response) {
         runInAction(() => {
           set(this.workspaceUserInfo, [workspaceSlug], response);
-          this.loader = false;
         });
       }
       return response;
     } catch (error) {
       console.error("Error fetching user workspace information", error);
-      this.loader = false;
       throw error;
+    } finally {
+      if (showLoader) runInAction(() => (this.loader = false));
     }
   };
 

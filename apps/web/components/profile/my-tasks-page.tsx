@@ -143,7 +143,7 @@ function useMyTasks(workspaceSlug: string) {
     opening.current = true;
     try {
       const slug = row.organization.slug;
-      await Promise.all([fetchUserWorkspaceInfo(slug), fetchUserProjectPermissions(slug)]);
+      await Promise.all([fetchUserWorkspaceInfo(slug, { background: true }), fetchUserProjectPermissions(slug)]);
       openedWorkspace.current = slug;
       setPeekIssue({ workspaceSlug: slug, projectId: row.project.project_id, issueId: row.project.id });
     } catch (error) {

@@ -102,7 +102,7 @@ export function MyTasksList({
     setOpening(true);
     try {
       const slug = task.organization.slug;
-      await Promise.all([fetchUserWorkspaceInfo(slug), fetchUserProjectPermissions(slug)]);
+      await Promise.all([fetchUserWorkspaceInfo(slug, { background: true }), fetchUserProjectPermissions(slug)]);
       openedWorkspace.current = slug;
       setPeekIssue({ workspaceSlug: slug, projectId: task.project.project_id, issueId: task.project.id });
     } catch (error) {

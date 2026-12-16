@@ -771,7 +771,7 @@ it("opens and completes tasks in their source organisations", async () => {
   await render();
   expect(host.textContent).toContain("Other organisation");
   await click("Other task");
-  expect(state.workspaceInfo).toHaveBeenCalledWith("other");
+  expect(state.workspaceInfo).toHaveBeenCalledWith("other", { background: true });
   expect(state.permissions).toHaveBeenCalledWith("other");
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
   await click("Complete Other task");
@@ -797,6 +797,9 @@ it("shows tasks from other organisations in board, calendar, and timeline and up
   await click("Board");
   expect(column("Due Today")?.textContent).toContain("Other task");
   await click("Other task");
+  expect(state.workspaceInfo).toHaveBeenCalledWith("other", { background: true });
+  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Board");
+  expect(host.querySelector('[aria-label="My Tasks board"]')).not.toBeNull();
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
   await drag("Other task", "Later");
   expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { target_date: "2026-11-04" });
