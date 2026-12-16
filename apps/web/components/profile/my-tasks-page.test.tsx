@@ -251,9 +251,9 @@ async function dragListItem(source: string, target: Element | null) {
   const handle = host.querySelector(`[aria-label="${source}"]`);
   expect(handle).not.toBeNull();
   expect(target).not.toBeNull();
-  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: "", dropEffect: "" };
   const dispatch = async (element: Element | null, type: string) => {
-    const event = new Event(type, { bubbles: true, cancelable: true });
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
     await act(async () => element?.dispatchEvent(event));
   };
@@ -279,6 +279,149 @@ it("reorders tasks privately within a group and disables drag when sorting", asy
   );
   await act(() => choice?.click());
   expect(host.querySelector<HTMLButtonElement>('[aria-label="Drag task Buy supplies"]')?.disabled).toBe(true);
+});
+
+it("shows a named drag preview and an accurate insertion line when moving after a task", async () => {
+  state.personal.mockResolvedValue([{ ...personal, target_date: project.target_date }]);
+  await render();
+  const handle = host.querySelector<HTMLElement>('[aria-label="Drag task Website Builder"]')!;
+  const target = host.querySelector<HTMLElement>('[aria-label="Drag task Buy supplies"]')!.closest("tr")!;
+  vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    bottom: 40,
+    left: 0,
+    right: 100,
+    width: 100,
+    height: 40,
+    toJSON: () => ({}),
+  });
+  let previewName = "";
+  const dataTransfer = {
+    setData: vi.fn(),
+    setDragImage: vi.fn((preview: HTMLElement) => {
+      expect(document.body.contains(preview)).toBe(true);
+      previewName = preview.textContent ?? "";
+    }),
+    effectAllowed: "",
+    dropEffect: "",
+  };
+  const fire = async (element: Element, type: string, clientY: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    await act(() => element.dispatchEvent(event));
+  };
+  await fire(handle, "dragstart", 0);
+  expect(previewName).toBe("Website Builder");
+  expect(dataTransfer.setDragImage).toHaveBeenCalledOnce();
+  await fire(target, "dragover", 10);
+  expect(target.className).toContain("shadow-[inset_0_2px_0_#135DDD]");
+  await fire(target, "dragover", 30);
+  expect(target.className).toContain("shadow-[inset_0_-2px_0_#135DDD]");
+  await fire(target, "drop", 30);
+  expect(state.saveOrder).toHaveBeenCalledWith(["team:personal:private", "team:project:assigned"], []);
+  expect(target.className).not.toContain("shadow-[inset_");
+});
+
+it("shows a named subtask preview and clears its insertion line when cancelled", async () => {
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 2 }]);
+  state.subtasks.mockResolvedValue([
+    { id: "child-a", name: "Child A" },
+    { id: "child-b", name: "Child B" },
+  ]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  const handle = host.querySelector<HTMLElement>('[aria-label="Drag subtask Child B"]')!;
+  const target = host.querySelector<HTMLElement>('[aria-label="Drag subtask Child A"]')!.closest("li")!;
+  let previewName = "";
+  const dataTransfer = {
+    setData: vi.fn(),
+    setDragImage: vi.fn((preview: HTMLElement) => {
+      previewName = preview.textContent ?? "";
+    }),
+    effectAllowed: "",
+  };
+  const fire = async (element: Element, type: string) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    await act(() => element.dispatchEvent(event));
+  };
+  await fire(handle, "dragstart");
+  expect(previewName).toBe("Child B");
+  await fire(target, "dragover");
+  expect(target.className).toContain("shadow-[inset_0_2px_0_#135DDD]");
+  await fire(handle, "dragend");
+  expect(target.className).not.toContain("shadow-[inset_");
+  expect(state.saveOrder).not.toHaveBeenCalled();
+});
+
+it("places the after indicator below an expanded task and its subtasks", async () => {
+  state.personal.mockResolvedValue([{ ...personal, target_date: project.target_date }]);
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 1 }]);
+  state.subtasks.mockResolvedValue([{ id: "child", name: "Child" }]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  const handle = host.querySelector<HTMLElement>('[aria-label="Drag task Buy supplies"]')!;
+  const target = host.querySelector<HTMLElement>('[aria-label="Drag task Website Builder"]')!.closest("tr")!;
+  const children = host.querySelector<HTMLElement>('[aria-label="Drag subtask Child"]')!.closest("tr")!;
+  vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    bottom: 40,
+    left: 0,
+    right: 100,
+    width: 100,
+    height: 40,
+    toJSON: () => ({}),
+  });
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: "" };
+  const fire = async (element: Element, type: string, clientY: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    await act(() => element.dispatchEvent(event));
+  };
+  await fire(handle, "dragstart", 0);
+  await fire(target, "dragover", 30);
+  expect(target.className).not.toContain("shadow-[inset_0_-2px_0_#135DDD]");
+  expect(children.className).toContain("shadow-[inset_0_-2px_0_#135DDD]");
+  await fire(handle, "dragend", 0);
+  expect(children.className).not.toContain("shadow-[inset_");
+});
+
+it("reorders a subtask after the hovered subtask", async () => {
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 2 }]);
+  state.subtasks.mockResolvedValue([
+    { id: "child-a", name: "Child A" },
+    { id: "child-b", name: "Child B" },
+  ]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  const handle = host.querySelector<HTMLElement>('[aria-label="Drag subtask Child A"]')!;
+  const target = host.querySelector<HTMLElement>('[aria-label="Drag subtask Child B"]')!.closest("li")!;
+  vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    bottom: 40,
+    left: 0,
+    right: 100,
+    width: 100,
+    height: 40,
+    toJSON: () => ({}),
+  });
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: "" };
+  const fire = async (element: Element, type: string) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: 30 });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    await act(() => element.dispatchEvent(event));
+  };
+  await fire(handle, "dragstart");
+  await fire(target, "dragover");
+  expect(target.className).toContain("shadow-[inset_0_-2px_0_#135DDD]");
+  await fire(target, "drop");
+  expect(state.saveOrder).toHaveBeenCalledWith(["team:subtask:child-b", "team:subtask:child-a"], []);
 });
 
 it("reschedules a task when it is dropped into another date group", async () => {

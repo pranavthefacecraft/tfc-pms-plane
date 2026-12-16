@@ -2,6 +2,8 @@ import useSWR from "swr";
 import { ChevronDown, ChevronRight, GitBranch, GripVertical, MessageSquare, Paperclip } from "lucide-react";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { MyTasksService } from "@/services/workspace-my-tasks.service";
+import { dropEdge, setTaskDragPreview } from "./my-tasks-drag";
+import type { TDropEdge } from "./my-tasks-drag";
 
 const service = new MyTasksService();
 
@@ -63,16 +65,22 @@ export function MySubtasks({
   order,
   draggable,
   onDragStart,
+  onDragOver,
   onDrop,
   onDragEnd,
+  dropIndicator,
+  afterParentIndicator = false,
 }: {
   task: TProfileTask;
   open: (task: TProfileTask) => void;
   order: string[];
   draggable: boolean;
   onDragStart: (childId: string, siblings: string[]) => void;
-  onDrop: (childId: string, siblings: string[]) => void;
+  onDragOver: (childId: string, edge: TDropEdge) => boolean;
+  onDrop: (before: string | null, siblings: string[]) => boolean;
   onDragEnd: () => void;
+  dropIndicator: { childId: string; edge: TDropEdge } | null;
+  afterParentIndicator?: boolean;
 }) {
   const project = task.project;
   const { data, error, mutate } = useSWR(
@@ -90,7 +98,9 @@ export function MySubtasks({
     });
   }
   return (
-    <tr className="border-b border-subtle bg-surface-1">
+    <tr
+      className={`border-b border-subtle bg-surface-1 ${afterParentIndicator ? "shadow-[inset_0_-2px_0_#135DDD]" : ""}`}
+    >
       <td colSpan={7} className="py-2 pl-12 text-12">
         {error ? (
           <span role="alert">
@@ -103,19 +113,36 @@ export function MySubtasks({
           <span role="status">Loading subtasks...</span>
         ) : data.length ? (
           <ul className="space-y-2">
-            {sortedChildren?.map((child) => (
+            {sortedChildren?.map((child, index) => (
               <li
                 key={child.id}
+                className={
+                  dropIndicator?.childId === child.id
+                    ? dropIndicator.edge === "before"
+                      ? "shadow-[inset_0_2px_0_#135DDD]"
+                      : "shadow-[inset_0_-2px_0_#135DDD]"
+                    : undefined
+                }
                 onDragOver={(event) => {
-                  if (draggable) event.preventDefault();
+                  if (onDragOver(child.id, dropEdge(event.currentTarget, event.clientY))) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
                 }}
                 onDrop={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onDrop(
-                    child.id,
-                    data.map((item) => item.id)
-                  );
+                  const before =
+                    dropEdge(event.currentTarget, event.clientY) === "before"
+                      ? child.id
+                      : (sortedChildren[index + 1]?.id ?? null);
+                  if (
+                    onDrop(
+                      before,
+                      data.map((item) => item.id)
+                    )
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
                 }}
               >
                 <button
@@ -128,6 +155,7 @@ export function MySubtasks({
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", child.id);
+                    setTaskDragPreview(event.dataTransfer, event.currentTarget, child.name);
                     onDragStart(
                       child.id,
                       data.map((item) => item.id)

@@ -16,6 +16,8 @@ import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } 
 import { PersonalTaskDialog } from "./personal-task-dialog";
 import { ProfileCreateTaskButton } from "./create-task-button";
 import { MySubtasks, MyTaskCounts, MyTaskExpand } from "./my-task-counts";
+import { dropEdge, setTaskDragPreview } from "./my-tasks-drag";
+import type { TDropEdge } from "./my-tasks-drag";
 
 const issueService = new IssueService();
 const tasksService = new MyTasksService();
@@ -56,6 +58,13 @@ export function MyTasksList({
   const [opening, setOpening] = useState(false);
   const [updating, setUpdating] = useState<Set<string>>(new Set());
   const [ordering, setOrdering] = useState(false);
+  const [dropTarget, setDropTarget] = useState<
+    | { type: "group"; group: TTaskDateGroup }
+    | { type: "task"; key: string; edge: TDropEdge }
+    | { type: "parent"; key: string }
+    | { type: "subtask"; key: string; childId: string; edge: TDropEdge }
+    | null
+  >(null);
   const {
     data: order,
     error: orderError,
@@ -234,7 +243,13 @@ export function MyTasksList({
   return (
     <>
       <div className="w-full overflow-x-auto">
-        <table className="w-full min-w-[1050px] table-fixed text-left text-13">
+        <table
+          className="w-full min-w-[1050px] table-fixed text-left text-13"
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
+              setDropTarget(null);
+          }}
+        >
           <thead className="bg-[#EAF2FF] text-10 text-[#536987] uppercase dark:bg-layer-1 dark:text-secondary">
             <tr>
               <th className="w-[32%] px-3 py-3 font-medium">Name</th>
@@ -251,13 +266,21 @@ export function MyTasksList({
               key={group.id}
               aria-label={group.label}
               onDragOver={(event) => {
-                if (dragging.current?.type === "task") event.preventDefault();
+                if (dragging.current?.type === "task") {
+                  event.preventDefault();
+                  setDropTarget((previous) =>
+                    previous?.type === "group" && previous.group === group.id
+                      ? previous
+                      : { type: "group", group: group.id }
+                  );
+                }
               }}
               onDrop={(event) => {
                 if (dragging.current?.type !== "task") return;
                 event.preventDefault();
                 const source = dragging.current.task;
                 dragging.current = null;
+                setDropTarget(null);
                 void dropTask(source, group.id, null);
               }}
             >
@@ -286,12 +309,52 @@ export function MyTasksList({
                 </th>
               </tr>
               {!collapsed.has(group.id) &&
-                group.tasks.map((task) => (
+                group.tasks.map((task, index) => (
                   <Fragment key={task.key}>
                     <tr
-                      className="border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover"
+                      className={`border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover ${
+                        dropTarget?.type === "task" && dropTarget.key === task.key
+                          ? dropTarget.edge === "before"
+                            ? "shadow-[inset_0_2px_0_#135DDD]"
+                            : expanded.has(task.key) && task.project?.subtask_count
+                              ? ""
+                              : "shadow-[inset_0_-2px_0_#135DDD]"
+                          : dropTarget?.type === "parent" && dropTarget.key === task.key
+                            ? "bg-[#EAF2FF] outline outline-1 outline-[#135DDD]"
+                            : ""
+                      }`}
                       onDragOver={(event) => {
-                        if (dragging.current) event.preventDefault();
+                        const source = dragging.current;
+                        if (!source) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (source.type === "task") {
+                          const edge = dropEdge(event.currentTarget, event.clientY);
+                          setDropTarget((previous) =>
+                            source.task.key === task.key
+                              ? null
+                              : previous?.type === "task" && previous.key === task.key && previous.edge === edge
+                                ? previous
+                                : { type: "task", key: task.key, edge }
+                          );
+                        } else {
+                          const from = source.task.project;
+                          const to = task.project;
+                          const valid =
+                            from &&
+                            to &&
+                            canDrag(task) &&
+                            source.task.organization.id === task.organization.id &&
+                            from.project_id === to.project_id &&
+                            source.childId !== to.id;
+                          setDropTarget((previous) =>
+                            valid
+                              ? previous?.type === "parent" && previous.key === task.key
+                                ? previous
+                                : { type: "parent", key: task.key }
+                              : null
+                          );
+                        }
                       }}
                       onDrop={(event) => {
                         const source = dragging.current;
@@ -299,7 +362,15 @@ export function MyTasksList({
                         event.preventDefault();
                         event.stopPropagation();
                         dragging.current = null;
-                        if (source.type === "task") void dropTask(source.task, group.id, task);
+                        setDropTarget(null);
+                        if (source.type === "task")
+                          void dropTask(
+                            source.task,
+                            group.id,
+                            dropEdge(event.currentTarget, event.clientY) === "before"
+                              ? task
+                              : (group.tasks[index + 1] ?? null)
+                          );
                         else void dropSubtask(source, task, null, []);
                       }}
                     >
@@ -315,10 +386,12 @@ export function MyTasksList({
                             onDragStart={(event) => {
                               event.dataTransfer.effectAllowed = "move";
                               event.dataTransfer.setData("text/plain", task.key);
+                              setTaskDragPreview(event.dataTransfer, event.currentTarget, task.name);
                               dragging.current = { type: "task", task };
                             }}
                             onDragEnd={() => {
                               dragging.current = null;
+                              setDropTarget(null);
                             }}
                           >
                             <GripVertical className="size-3.5" />
@@ -480,18 +553,59 @@ export function MyTasksList({
                         onDragStart={(childId, siblings) => {
                           dragging.current = { type: "subtask", task, childId, siblings };
                         }}
+                        onDragOver={(childId, edge) => {
+                          const source = dragging.current;
+                          if (source?.type !== "subtask") return false;
+                          const from = source.task.project;
+                          const to = task.project;
+                          const valid =
+                            from &&
+                            to &&
+                            canDrag(task) &&
+                            source.task.organization.id === task.organization.id &&
+                            from.project_id === to.project_id &&
+                            source.childId !== childId;
+                          setDropTarget((previous) =>
+                            !valid
+                              ? null
+                              : previous?.type === "subtask" &&
+                                  previous.key === task.key &&
+                                  previous.childId === childId &&
+                                  previous.edge === edge
+                                ? previous
+                                : { type: "subtask", key: task.key, childId, edge }
+                          );
+                          return true;
+                        }}
                         onDrop={(childId, siblings) => {
                           const source = dragging.current;
+                          if (source?.type !== "subtask") return false;
                           dragging.current = null;
-                          if (source?.type === "subtask") void dropSubtask(source, task, childId, siblings);
+                          setDropTarget(null);
+                          void dropSubtask(source, task, childId, siblings);
+                          return true;
                         }}
                         onDragEnd={() => {
                           dragging.current = null;
+                          setDropTarget(null);
                         }}
+                        dropIndicator={
+                          dropTarget?.type === "subtask" && dropTarget.key === task.key ? dropTarget : null
+                        }
+                        afterParentIndicator={
+                          dropTarget?.type === "task" && dropTarget.key === task.key && dropTarget.edge === "after"
+                        }
                       />
                     )}
                   </Fragment>
                 ))}
+              {dropTarget?.type === "group" && dropTarget.group === group.id && (
+                <tr aria-hidden="true">
+                  <td colSpan={7} className="p-0">
+                    <div className="h-0.5 bg-[#135DDD]" />
+                  </td>
+                </tr>
+              )}
               {!collapsed.has(group.id) && canCreate && (
                 <tr className="border-b border-subtle bg-surface-1">
                   <td colSpan={7} className="px-3 py-2 pl-7">

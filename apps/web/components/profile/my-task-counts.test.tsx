@@ -138,8 +138,10 @@ it("shows loading, failure and retry, and opens returned children", async () => 
               order={[]}
               draggable={false}
               onDragStart={vi.fn()}
+              onDragOver={vi.fn()}
               onDrop={vi.fn()}
               onDragEnd={vi.fn()}
+              dropIndicator={null}
             />
           </tbody>
         </table>

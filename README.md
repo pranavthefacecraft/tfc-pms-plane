@@ -290,7 +290,8 @@ use fixed date groups: Overdue, Due Today, Due Soon (1–3 days), Later (more th
 due date in the user's timezone. List groups can be collapsed; sorting applies within
 each group. Each expanded group offers Add Task with a matching due date preselected.
 In Default order, drag handles reorder tasks and subtasks in a private account-wide
-order. Dragging a task to another date group changes its due date using the same
+order. A task-name preview and blue insertion line show the drag destination.
+Dragging a task to another date group changes its due date using the same
 rules as Board. Subtasks can be moved to another parent in the same project;
 parent and due-date changes are shared with project members. Manual ordering is
 disabled when another sort is selected. Apply API migration `0145_profile_my_task_order`
