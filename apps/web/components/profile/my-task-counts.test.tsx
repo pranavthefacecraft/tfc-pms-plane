@@ -104,6 +104,8 @@ it("places the accessible chevron before completion, reserving its space for tas
         reset={vi.fn()}
         toggle={vi.fn()}
         refresh={vi.fn()}
+        onMove={vi.fn()}
+        manualOrder
       />
     )
   );
@@ -130,7 +132,15 @@ it("shows loading, failure and retry, and opens returned children", async () => 
       root.render(
         <table>
           <tbody>
-            <MySubtasks task={task} open={open} />
+            <MySubtasks
+              task={task}
+              open={open}
+              order={[]}
+              draggable={false}
+              onDragStart={vi.fn()}
+              onDrop={vi.fn()}
+              onDragEnd={vi.fn()}
+            />
           </tbody>
         </table>
       )
@@ -145,6 +155,10 @@ it("shows loading, failure and retry, and opens returned children", async () => 
   state.error = false;
   state.data = [{ id: "child", name: "Child" }];
   await render();
-  await act(() => host.querySelector("button")!.click());
+  await act(() =>
+    Array.from(host.querySelectorAll("button"))
+      .find((button) => button.textContent === "Child")!
+      .click()
+  );
   expect(open.mock.calls[0][0].project.id).toBe("child");
 });

@@ -10,6 +10,7 @@ import json
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.db.models import (
     Count,
     Exists,
@@ -679,9 +680,16 @@ class IssueViewSet(BaseViewSet):
         current_instance = json.dumps(IssueDetailSerializer(issue).data, cls=DjangoJSONEncoder)
 
         requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
-        serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
-        if serializer.is_valid():
-            serializer.save()
+        with transaction.atomic():
+            if "parent_id" in request.data or "parent" in request.data:
+                Project.objects.select_for_update().get(id=project_id, workspace__slug=slug)
+            serializer = IssueCreateSerializer(
+                issue, data=request.data, partial=True, context={"project_id": project_id}
+            )
+            valid = serializer.is_valid()
+            if valid:
+                serializer.save()
+        if valid:
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update
             # Log all the updates

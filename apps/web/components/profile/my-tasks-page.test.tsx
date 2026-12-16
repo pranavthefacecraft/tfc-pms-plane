@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   assigned: vi.fn(),
   update: vi.fn(),
   patch: vi.fn(),
+  createIssue: vi.fn(),
   peek: vi.fn(),
   toast: vi.fn(),
   files: vi.fn(),
@@ -20,6 +21,9 @@ const state = vi.hoisted(() => ({
   fields: vi.fn(),
   setField: vi.fn(),
   memberPicker: vi.fn(),
+  order: vi.fn(),
+  saveOrder: vi.fn(),
+  subtasks: vi.fn(),
   canCreate: true,
   workspaces: {
     team: { id: "team", slug: "team", name: "Team", role: 20, is_personal: false, created_at: "2026-01-01" },
@@ -77,11 +81,15 @@ vi.mock("@/services/workspace-my-tasks.service", () => ({
   MyTasksService: class {
     all = state.assigned;
     files = state.files;
+    order = state.order;
+    saveOrder = state.saveOrder;
+    subtasks = state.subtasks;
   },
 }));
 vi.mock("@/services/issue/issue.service", () => ({
   IssueService: class {
     patchIssue = state.patch;
+    createIssue = state.createIssue;
   },
 }));
 vi.mock("@/services/personal-task.service", () => ({
@@ -190,8 +198,12 @@ beforeEach(() => {
   state.personal.mockResolvedValue([personal]);
   state.assigned.mockResolvedValue([project]);
   state.files.mockResolvedValue([]);
+  state.order.mockResolvedValue([]);
+  state.saveOrder.mockImplementation(async (order: string[]) => order);
+  state.subtasks.mockResolvedValue([]);
   state.update.mockResolvedValue({});
   state.patch.mockResolvedValue({});
+  state.createIssue.mockResolvedValue({});
   state.fields.mockResolvedValue([
     {
       id: "status-field",
@@ -234,6 +246,100 @@ async function click(label: string) {
   expect(button).toBeDefined();
   await act(() => button?.click());
 }
+
+async function dragListItem(source: string, target: Element | null) {
+  const handle = host.querySelector(`[aria-label="${source}"]`);
+  expect(handle).not.toBeNull();
+  expect(target).not.toBeNull();
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  const dispatch = async (element: Element | null, type: string) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    await act(async () => element?.dispatchEvent(event));
+  };
+  await dispatch(handle, "dragstart");
+  await dispatch(target, "dragover");
+  await dispatch(target, "drop");
+}
+
+it("reorders tasks privately within a group and disables drag when sorting", async () => {
+  state.personal.mockResolvedValue([{ ...personal, target_date: project.target_date }]);
+  await render();
+  const target = host.querySelector('[aria-label="Drag task Website Builder"]')?.closest("tr") ?? null;
+  await dragListItem("Drag task Buy supplies", target);
+  expect(state.saveOrder).toHaveBeenCalledWith(["team:personal:private", "team:project:assigned"], []);
+  expect(
+    Array.from(host.querySelectorAll('tbody[aria-label="Due Today"] tr td:first-child:not([colspan])')).map(
+      (node) => node.textContent
+    )
+  ).toEqual([expect.stringContaining("Buy supplies"), expect.stringContaining("Website Builder")]);
+  await click("Sort");
+  const choice = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (item) => item.textContent?.trim() === "Name (A–Z)"
+  );
+  await act(() => choice?.click());
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Drag task Buy supplies"]')?.disabled).toBe(true);
+});
+
+it("reschedules a task when it is dropped into another date group", async () => {
+  await render();
+  await dragListItem("Drag task Buy supplies", host.querySelector('tbody[aria-label="Due Today"]'));
+  expect(state.update).toHaveBeenCalledWith("team", "private", { target_date: "2026-10-31" });
+  expect(state.saveOrder).toHaveBeenCalledOnce();
+});
+
+it("moves a subtask to a different parent in the same project", async () => {
+  state.assigned.mockResolvedValue([
+    { ...project, subtask_count: 1 },
+    { ...project, id: "another", name: "Another task", subtask_count: 0 },
+  ]);
+  state.subtasks.mockResolvedValue([{ id: "child", name: "Child task" }]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  await dragListItem(
+    "Drag subtask Child task",
+    host.querySelector('[aria-label="Drag task Another task"]')?.closest("tr") ?? null
+  );
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "child", { parent_id: "another" });
+  expect(state.saveOrder).toHaveBeenCalledOnce();
+});
+
+it("reorders subtasks privately and rejects moves across projects", async () => {
+  state.assigned.mockResolvedValue([
+    { ...project, subtask_count: 2 },
+    { ...project, id: "another", project_id: "other-project", name: "Other project task", subtask_count: 0 },
+  ]);
+  state.subtasks.mockResolvedValue([
+    { id: "child-a", name: "Child A" },
+    { id: "child-b", name: "Child B" },
+  ]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  await dragListItem(
+    "Drag subtask Child B",
+    host.querySelector('[aria-label="Drag subtask Child A"]')?.closest("li") ?? null
+  );
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(state.saveOrder).toHaveBeenCalledWith(["team:subtask:child-b", "team:subtask:child-a"], []);
+  await dragListItem(
+    "Drag subtask Child A",
+    host.querySelector('[aria-label="Drag task Other project task"]')?.closest("tr") ?? null
+  );
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(state.toast).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", title: "Subtasks can only move within the same project" })
+  );
+});
+
+it("does not save an order if rescheduling fails", async () => {
+  state.update.mockRejectedValue(new Error("Cannot change due date"));
+  await render();
+  await dragListItem("Drag task Buy supplies", host.querySelector('tbody[aria-label="Due Today"]'));
+  expect(state.saveOrder).not.toHaveBeenCalled();
+  expect(state.toast).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", message: "Cannot change due date" })
+  );
+});
 
 it("opens an owned personal task from a global search link", async () => {
   await render(`/?personal_task=${personal.id}`);
@@ -809,8 +915,94 @@ it("shows fixed date groups on the board, including empty groups", async () => {
   expect(column("Due Soon")?.querySelector("header")?.textContent).toContain("0");
   expect(column("No Due Date")?.querySelector("header")?.lastElementChild?.textContent).toBe("1");
   expect(host.textContent).not.toContain("Add Stage");
+  expect(column("Due Today")?.querySelector('[aria-label="Add task in Due Today"]')?.getAttribute("data-due")).toBe(
+    "2026-10-31"
+  );
+  expect(column("No Due Date")?.querySelector('[aria-label="Add task in No Due Date"]')?.getAttribute("data-due")).toBe(
+    "none"
+  );
   await click("Website Builder");
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+});
+
+it("shows project counts and expands subtasks with priority and completion", async () => {
+  state.assigned.mockResolvedValue([
+    { ...project, priority: "high", attachment_count: 2, comment_count: 1, subtask_count: 2 },
+  ]);
+  state.subtasks.mockResolvedValue([
+    { id: "child-a", name: "Build homepage", priority: "high", state_group: "started" },
+    { id: "child-b", name: "Plan structure", priority: "low", state_group: "completed" },
+  ]);
+  await openBoard();
+  const card = column("Due Today");
+  expect(card?.textContent).toContain("High");
+  expect(card?.textContent).toContain("On Track");
+  expect(card?.querySelector('[aria-label="2 attachments"]')).not.toBeNull();
+  expect(card?.querySelector('[aria-label="1 comments"]')).not.toBeNull();
+  expect(card?.querySelector('[aria-label="2 subtasks"]')).not.toBeNull();
+  await click("Expand subtasks for Website Builder");
+  expect(card?.textContent).toContain("Build homepage");
+  expect(card?.querySelector<HTMLInputElement>('[aria-label="Reopen Plan structure"]')?.checked).toBe(true);
+  const checkbox = card?.querySelector<HTMLInputElement>('[aria-label="Complete Build homepage"]');
+  await act(() => checkbox?.click());
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "child-a", { state_id: "done" });
+  await click("Collapse subtasks for Website Builder");
+  expect(card?.textContent).not.toContain("Build homepage");
+});
+
+it("creates a subtask for the correct project and reports failures", async () => {
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 0 }]);
+  state.createIssue.mockRejectedValueOnce(new Error("network"));
+  await openBoard();
+  await click("+ Add subtask");
+  const input = host.querySelector<HTMLInputElement>('[aria-label="New subtask for Website Builder"]');
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "Draft copy");
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Save");
+  expect(state.createIssue).toHaveBeenCalledWith("team", "project", { name: "Draft copy", parent_id: "assigned" });
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not save subtask" }));
+  expect(host.querySelector('[aria-label="New subtask for Website Builder"]')).not.toBeNull();
+  await click("Save");
+  expect(state.createIssue).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[aria-label="New subtask for Website Builder"]')).toBeNull();
+});
+
+it("keeps guest subtasks read-only on the board", async () => {
+  state.assigned.mockResolvedValue([{ ...project, project_role: 5, subtask_count: 1 }]);
+  state.subtasks.mockResolvedValue([{ id: "child", name: "Child", priority: "none", state_group: "started" }]);
+  await openBoard();
+  await click("Expand subtasks for Website Builder");
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Complete Child"]')?.disabled).toBe(true);
+  expect(column("Due Today")?.textContent).not.toContain("Add subtask");
+});
+
+it("reports when a project has no completion state", async () => {
+  state.assigned.mockResolvedValue([{ ...project, completed_state_id: null, subtask_count: 1 }]);
+  state.subtasks.mockResolvedValue([{ id: "child", name: "Child", priority: "none", state_group: "started" }]);
+  await openBoard();
+  await click("Expand subtasks for Website Builder");
+  await act(() => host.querySelector<HTMLInputElement>('[aria-label="Complete Child"]')?.click());
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(state.toast).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", title: "Could not update subtask" })
+  );
+});
+
+it("sorts board cards within their fixed date groups", async () => {
+  state.assigned.mockResolvedValue([
+    { ...project, id: "z", name: "Zebra" },
+    { ...project, id: "a", name: "Apple" },
+  ]);
+  await openBoard();
+  await click("Sort");
+  const choice = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (item) => item.textContent?.trim() === "Name (A–Z)"
+  );
+  await act(() => choice?.click());
+  const cards = column("Due Today")?.querySelectorAll("article > button[aria-label]");
+  expect(Array.from(cards ?? []).map((card) => card.getAttribute("aria-label"))).toEqual(["Apple", "Zebra"]);
 });
 
 it("reschedules project and personal tasks when dropped into date groups", async () => {

@@ -21,16 +21,7 @@ import { customFields } from "@/components/projects/custom-fields/service";
 import { PRIORITY_LABELS, taskPriorityColors, taskStatusColors } from "@/components/projects/project-list.helpers";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import type { TPersonalTaskStatus } from "@/services/personal-task.service";
-
-const PERSONAL_STATUSES = [
-  { id: "", name: "No Status" },
-  { id: "on_track", name: "On Track" },
-  { id: "needs_attention", name: "Needs Attention" },
-  { id: "at_risk", name: "At Risk" },
-  { id: "blocked", name: "Blocked" },
-  { id: "on_hold", name: "On Hold" },
-  { id: "completed", name: "Completed" },
-] as const satisfies readonly { id: TPersonalTaskStatus; name: string }[];
+import { PERSONAL_STATUSES } from "./my-tasks-properties.helpers";
 
 const badge = "inline-flex min-h-6 items-center rounded-md px-2 text-12 font-medium";
 

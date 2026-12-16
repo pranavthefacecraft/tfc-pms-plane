@@ -47,7 +47,12 @@ export type TMyTaskListItem = TMyTask & {
   subtask_count?: number;
 };
 
-export type TMySubtask = { id: string; name: string };
+export type TMySubtask = {
+  id: string;
+  name: string;
+  priority: TIssuePriorities;
+  state_group: TStateGroups;
+};
 
 export type TMyTasksParams = {
   tab: TMyTasksTab;
@@ -86,6 +91,16 @@ export type TMyTaskFile = {
 export class MyTasksService extends APIService {
   constructor() {
     super(API_BASE_URL);
+  }
+
+  async order(): Promise<string[]> {
+    const response = await this.get("/api/users/me/my-task-order/");
+    return response.data.order;
+  }
+
+  async saveOrder(order: string[], previous: string[]): Promise<string[]> {
+    const response = await this.put("/api/users/me/my-task-order/", { order, previous });
+    return response.data.order;
   }
 
   async files(workspaceSlug: string): Promise<TMyTaskFile[]> {

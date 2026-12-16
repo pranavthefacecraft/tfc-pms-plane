@@ -3,6 +3,7 @@
 # See the LICENSE file for details.
 
 from django.urls import path
+from plane.app.views.user.base import MyTaskOrderEndpoint
 
 from plane.app.views import (
     AccountEndpoint,
@@ -46,6 +47,7 @@ urlpatterns = [
     ),
     # Profile
     path("users/me/profile/", ProfileEndpoint.as_view(), name="accounts"),
+    path("users/me/my-task-order/", MyTaskOrderEndpoint.as_view(), name="my-task-order"),
     # End profile
     # Accounts
     path("users/me/accounts/", AccountEndpoint.as_view(), name="accounts"),

@@ -1,5 +1,5 @@
 import useSWR from "swr";
-import { ChevronDown, ChevronRight, GitBranch, MessageSquare, Paperclip } from "lucide-react";
+import { ChevronDown, ChevronRight, GitBranch, GripVertical, MessageSquare, Paperclip } from "lucide-react";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { MyTasksService } from "@/services/workspace-my-tasks.service";
 
@@ -57,12 +57,38 @@ export function MyTaskCounts({ task }: { task: TProfileTask }) {
   );
 }
 
-export function MySubtasks({ task, open }: { task: TProfileTask; open: (task: TProfileTask) => void }) {
+export function MySubtasks({
+  task,
+  open,
+  order,
+  draggable,
+  onDragStart,
+  onDrop,
+  onDragEnd,
+}: {
+  task: TProfileTask;
+  open: (task: TProfileTask) => void;
+  order: string[];
+  draggable: boolean;
+  onDragStart: (childId: string, siblings: string[]) => void;
+  onDrop: (childId: string, siblings: string[]) => void;
+  onDragEnd: () => void;
+}) {
   const project = task.project;
   const { data, error, mutate } = useSWR(
     project ? ["my-task-subtasks", task.organization.slug, project.id] : null,
     () => service.subtasks(task.organization.slug, project!.id)
   );
+  const rank = new Map(order.map((key, index) => [key, index]));
+  const sortedChildren = data && [...data];
+  if (sortedChildren) {
+    // oxlint-disable-next-line unicorn/no-array-sort -- Sort a copy; the web target lacks toSorted.
+    sortedChildren.sort((a, b) => {
+      const aRank = rank.get(`${task.organization.id}:subtask:${a.id}`) ?? Infinity;
+      const bRank = rank.get(`${task.organization.id}:subtask:${b.id}`) ?? Infinity;
+      return aRank - bRank;
+    });
+  }
   return (
     <tr className="border-b border-subtle bg-surface-1">
       <td colSpan={7} className="py-2 pl-12 text-12">
@@ -77,8 +103,40 @@ export function MySubtasks({ task, open }: { task: TProfileTask; open: (task: TP
           <span role="status">Loading subtasks...</span>
         ) : data.length ? (
           <ul className="space-y-2">
-            {data.map((child) => (
-              <li key={child.id}>
+            {sortedChildren?.map((child) => (
+              <li
+                key={child.id}
+                onDragOver={(event) => {
+                  if (draggable) event.preventDefault();
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onDrop(
+                    child.id,
+                    data.map((item) => item.id)
+                  );
+                }}
+              >
+                <button
+                  type="button"
+                  aria-label={`Drag subtask ${child.name}`}
+                  draggable={draggable}
+                  disabled={!draggable}
+                  title={draggable ? "Drag to reorder or move" : "Choose Default order to drag"}
+                  className="mr-1 cursor-grab text-secondary disabled:cursor-not-allowed disabled:opacity-40"
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", child.id);
+                    onDragStart(
+                      child.id,
+                      data.map((item) => item.id)
+                    );
+                  }}
+                  onDragEnd={onDragEnd}
+                >
+                  <GripVertical className="size-3.5" />
+                </button>
                 <button
                   type="button"
                   className="text-left hover:underline"

@@ -6,10 +6,12 @@
 import uuid
 import json
 import logging
+import re
 import secrets
 
 # Django imports
 from django.db.models import Case, Count, IntegerField, Q, When
+from django.db import transaction
 from django.contrib.auth import logout
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -428,3 +430,30 @@ class ProfileEndpoint(BaseAPIView):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class MyTaskOrderEndpoint(BaseAPIView):
+    def get(self, request):
+        return Response({"order": Profile.objects.get(user=request.user).my_task_order})
+
+    def put(self, request):
+        order = request.data.get("order")
+        previous = request.data.get("previous")
+        key_pattern = re.compile(
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:"
+            r"(?:project|personal|subtask):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        )
+        if (
+            not isinstance(order, list)
+            or len(order) > 10000
+            or any(not isinstance(key, str) or not key_pattern.fullmatch(key) for key in order)
+            or len(set(order)) != len(order)
+        ):
+            return Response({"error": "Invalid task order."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            profile = Profile.objects.select_for_update().get(user=request.user)
+            if previous != profile.my_task_order:
+                return Response({"error": "Task order changed. Please retry."}, status=status.HTTP_409_CONFLICT)
+            profile.my_task_order = order
+            profile.save(update_fields=["my_task_order"])
+        return Response({"order": order})

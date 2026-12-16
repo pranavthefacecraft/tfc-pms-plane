@@ -289,8 +289,16 @@ use fixed date groups: Overdue, Due Today, Due Soon (1–3 days), Later (more th
 3 days), and No Due Date. All tasks, including completed tasks, are grouped by
 due date in the user's timezone. List groups can be collapsed; sorting applies within
 each group. Each expanded group offers Add Task with a matching due date preselected.
+In Default order, drag handles reorder tasks and subtasks in a private account-wide
+order. Dragging a task to another date group changes its due date using the same
+rules as Board. Subtasks can be moved to another parent in the same project;
+parent and due-date changes are shared with project members. Manual ordering is
+disabled when another sort is selected. Apply API migration `0145_profile_my_task_order`
+before using this feature.
 Project tasks show nonzero attachment, comment and subtask counts; subtasks can be
-expanded to open their details. Tasks open and update in their source organisation.
+expanded to open their details. Board cards show priority and status, and allow
+permitted project members to add or complete subtasks. Board sorting applies within
+each date group. Tasks open and update in their source organisation.
 Board, Task Calendar, Timeline and Files also include tasks
 from accessible organisations; calendar entries require a date in the displayed period.
 The page includes search and a checkbox Filter panel, applied with Apply and cleared

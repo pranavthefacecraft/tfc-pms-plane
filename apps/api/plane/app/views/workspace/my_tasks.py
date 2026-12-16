@@ -156,7 +156,15 @@ class WorkspaceMyTasksEndpoint(BaseAPIView):
                 project_id=parent.project_id, member=request.user, role=ROLE.GUEST.value, is_active=True
             ).exists():
                 children = children.filter(created_by=request.user)
-            return Response({"results": list(children.order_by("sort_order", "id").values("id", "name"))})
+            return Response(
+                {
+                    "results": list(
+                        children.order_by("sort_order", "id").values(
+                            "id", "name", "priority", state_group=F("state__group")
+                        )
+                    )
+                }
+            )
 
         if request.GET.get("view") in ("schedule", "activity"):
             is_activity = request.GET.get("view") == "activity"

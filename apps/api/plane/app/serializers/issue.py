@@ -200,6 +200,15 @@ class IssueCreateSerializer(BaseSerializer):
         ):
             raise serializers.ValidationError("Parent is not valid issue_id please pass a valid issue_id")
 
+        if self.instance and attrs.get("parent"):
+            ancestor = attrs["parent"]
+            visited = set()
+            while ancestor:
+                if ancestor.pk == self.instance.pk or ancestor.pk in visited:
+                    raise serializers.ValidationError({"parent_id": "A task cannot be its own ancestor."})
+                visited.add(ancestor.pk)
+                ancestor = ancestor.parent
+
         if (
             attrs.get("estimate_point")
             and not EstimatePoint.objects.filter(

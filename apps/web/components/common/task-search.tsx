@@ -13,11 +13,13 @@ export function TaskSearch({
   setQuery,
   noun = "tasks",
   spacious = false,
+  className = "",
 }: {
   query: string;
   setQuery: (query: string) => void;
   noun?: string;
   spacious?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -30,7 +32,7 @@ export function TaskSearch({
         type="button"
         aria-label="Open search"
         title={`Search ${noun}`}
-        className={`grid shrink-0 place-items-center border border-subtle hover:bg-layer-1-hover ${spacious ? "size-9 rounded-md bg-white dark:bg-surface-1" : "size-8 rounded"}`}
+        className={`grid shrink-0 place-items-center border border-subtle hover:bg-layer-1-hover ${spacious ? "size-9 rounded-md bg-white dark:bg-surface-1" : "size-8 rounded"} ${className}`}
         onClick={() => setOpen(true)}
       >
         <Search className={spacious ? "size-4" : "size-3.5"} />

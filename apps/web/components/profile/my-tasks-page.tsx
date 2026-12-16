@@ -104,12 +104,14 @@ function useMyTasks(workspaceSlug: string) {
       await update();
       await allTasks.refresh(row.organization.slug);
       setToast({ type: "success", title: success });
+      return true;
     } catch (error) {
       setToast({
         type: "error",
         title: "Could not update task",
         message: error instanceof Error ? error.message : personalTaskError(error, "Please try again."),
       });
+      return false;
     } finally {
       setBusy((previous) => {
         const next = new Set(previous);
@@ -156,7 +158,7 @@ function useMyTasks(workspaceSlug: string) {
       if (!canMove(row)) throw new Error("You do not have permission to change this task.");
       if (row.personal) await personalTaskService.update(row.organization.slug, row.personal.id, dates);
       else await issueService.patchIssue(row.organization.slug, row.project.project_id, row.project.id, dates);
-    });
+    }).then(() => undefined);
   return {
     user,
     canEditPersonal,
@@ -192,6 +194,7 @@ function BoardView({
   onOpen,
   onMove,
   canMove,
+  refresh,
 }: {
   workspaceSlug: string;
   userId?: string;
@@ -201,8 +204,9 @@ function BoardView({
   today: string;
   busy: Set<string>;
   onOpen: (row: TProfileTask) => void;
-  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<void>;
+  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<boolean>;
   canMove: (row: TProfileTask) => boolean;
+  refresh: (workspaceSlug: string) => Promise<void>;
 }) {
   return (
     <>
@@ -221,6 +225,7 @@ function BoardView({
         onOpen={onOpen}
         onMove={onMove}
         canMove={canMove}
+        refresh={refresh}
         renderAddTask={
           userId
             ? (column) => (
@@ -228,8 +233,9 @@ function BoardView({
                   workspaceSlug={workspaceSlug}
                   userId={userId}
                   label="Add task"
-                  appearance="inline"
+                  appearance="link"
                   ariaLabel={`Add task in ${column.label}`}
+                  defaultDueDate={dateForTaskGroup(column.id, today)}
                 />
               )
             : undefined
@@ -300,9 +306,10 @@ function TaskViews({
   today: string;
   busy: Set<string>;
   onOpen: (row: TProfileTask) => void;
-  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<void>;
+  onMove: (row: TProfileTask, column: TTaskDateGroup) => Promise<boolean>;
   canMove: (row: TProfileTask) => boolean;
   onReschedule: (row: TProfileTask, dates: TTimelineDates) => Promise<void>;
+  refresh: (workspaceSlug: string) => Promise<void>;
 }) {
   if (layout === "files")
     return (
@@ -411,8 +418,8 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
                         : organization.name,
                 }))}
               />
-              {layout === "list" && <TaskSortMenu value={sort} onChange={setSort} />}
-              <TaskSearch query={query} setQuery={setQuery} />
+              {(layout === "list" || layout === "board") && <TaskSortMenu value={sort} onChange={setSort} />}
+              <TaskSearch query={query} setQuery={setQuery} className="bg-white dark:bg-surface-1" />
             </div>
           </div>
           {allTasks.error || allTasks.isLoading || !allTasks.data || !user ? (
@@ -429,6 +436,8 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               reset={reset}
               toggle={allTasks.toggle}
               refresh={allTasks.refresh}
+              onMove={move}
+              manualOrder={sort === "default"}
             />
           ) : (
             <TaskViews
@@ -437,7 +446,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               workspaceSlugs={organizations.map((organization) => organization.slug)}
               userId={user?.id}
               canEditPersonal={canEditPersonal}
-              rows={visible}
+              rows={layout === "board" ? listRows : visible}
               scopedRows={scoped}
               query={query}
               filtered={filtered}
@@ -448,6 +457,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               onMove={move}
               canMove={canMove}
               onReschedule={reschedule}
+              refresh={allTasks.refresh}
             />
           )}
         </div>

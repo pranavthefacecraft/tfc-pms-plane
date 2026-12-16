@@ -253,6 +253,7 @@ class Profile(TimeAuditModel):
     goals = models.JSONField(default=dict)
     background_color = models.CharField(max_length=255, default=get_random_color)
     out_of_office = models.JSONField(null=True, blank=True, default=None)
+    my_task_order = models.JSONField(default=list)
 
     # navigation tour
     is_navigation_tour_completed = models.BooleanField(default=False)
