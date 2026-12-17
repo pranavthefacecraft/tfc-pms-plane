@@ -56,7 +56,7 @@ export function TaskPriorityMenu({
                   icon={
                     <span
                       aria-hidden="true"
-                      className={`shrink-0 rounded-md py-1 text-14 leading-5 ${option === "none" ? "text-primary" : `px-[11px] ${taskPriorityColors[option]}`}`}
+                      className={`shrink-0 rounded-md py-1 leading-5 ${option === "none" ? "text-14 text-primary" : `px-[11px] text-12 ${taskPriorityColors[option]}`}`}
                     >
                       {option === "none" ? "No Priority" : PRIORITY_LABELS[option]}
                     </span>

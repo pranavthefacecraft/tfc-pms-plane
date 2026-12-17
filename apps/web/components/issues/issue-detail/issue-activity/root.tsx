@@ -33,6 +33,7 @@ type TIssueActivity = {
   isIntakeIssue?: boolean;
   presentation?: "drawer";
   activityOnly?: boolean;
+  includeActivity?: boolean;
 };
 
 export type TActivityOperations = {
@@ -51,6 +52,7 @@ export const IssueActivity = observer(function IssueActivity(props: TIssueActivi
     isIntakeIssue = false,
     presentation,
     activityOnly = false,
+    includeActivity = false,
   } = props;
   const drawer = presentation === "drawer";
   // i18n
@@ -132,7 +134,7 @@ export const IssueActivity = observer(function IssueActivity(props: TIssueActivi
               disabled={disabled}
               sortOrder={activitySortOrder}
               presentation={presentation}
-              mode={activityOnly ? "activity" : drawer ? "comments" : "all"}
+              mode={activityOnly ? "activity" : drawer && !includeActivity ? "comments" : "all"}
             />
             {!composerFirst && composer}
           </div>

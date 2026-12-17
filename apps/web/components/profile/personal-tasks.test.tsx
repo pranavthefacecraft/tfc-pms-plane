@@ -192,6 +192,25 @@ it("loads and updates a personal task stage in the editor", async () => {
   expect(state.update).toHaveBeenCalledWith("workspace", "task", expect.objectContaining({ stage: "done" }));
 });
 
+it("uses the shared task panel to edit personal status without changing its project", async () => {
+  await render(
+    <PersonalTaskDialog
+      workspaceSlug="workspace"
+      task={{ ...task, status: "at_risk" }}
+      onClose={state.close}
+      onSaved={state.saved}
+    />
+  );
+  expect(host.querySelector('[data-presentation="side-panel"]')).not.toBeNull();
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organisation"]')?.disabled).toBe(true);
+  expect(host.querySelector<HTMLSelectElement>('[aria-label="Link to Project"]')?.disabled).toBe(true);
+  const status = host.querySelector<HTMLSelectElement>('[aria-label="Status"]')!;
+  expect(status.value).toBe("at_risk");
+  await change(status, "on_track");
+  await submit();
+  expect(state.update).toHaveBeenCalledWith("workspace", "task", expect.objectContaining({ status: "on_track" }));
+});
+
 it("opens Add task as a side panel and retains personal-task saving", async () => {
   await render(<ProfileCreateTaskButton workspaceSlug="workspace" userId="me" label="Add task" />);
   await click("Add task");

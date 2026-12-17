@@ -1,19 +1,23 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { ArrowLeft, Building2, Check, ChevronRight, LockKeyhole, Pencil, Users } from "lucide-react";
 import type { IWorkspace } from "@plane/types";
 import { getFileURL, renderFormattedDate } from "@plane/utils";
+import { setToast } from "@plane/blocks/toast";
 import { PageHead } from "@/components/core/page-title";
 import { zonedDateKey } from "@/components/home/activity-overview.helpers";
 import { SidebarProjectIcon } from "@/components/workspace/sidebar/sidebar-project-icon";
 import { useWorkspace } from "@/hooks/store/use-workspace";
-import { useUser, useUserProfile } from "@/hooks/store/user";
+import { useUser, useUserPermissions, useUserProfile } from "@/hooks/store/user";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useMyProfileTasks, useMyRecentProjects } from "@/hooks/use-my-profile";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
 import { FrequentCollaborators } from "./frequent-collaborators";
+import { HomePeekOverviewsRoot } from "@/components/issues/peek-overview/peek-overviews";
+import { PersonalTaskDialog } from "./personal-task-dialog";
 
 function ProfileLoadState({ failed, retry }: { failed: boolean; retry?: () => void }) {
   return failed ? (
@@ -32,12 +36,9 @@ function ProfileLoadState({ failed, retry }: { failed: boolean; retry?: () => vo
   );
 }
 
-function profileTaskDetails(task: TProfileTask, today: string, userId: string) {
+function profileTaskDetails(task: TProfileTask, today: string) {
   const dueNow = Boolean(task.due && task.due <= today && !task.completed);
   return {
-    href: task.personal
-      ? `/${task.organization.slug}/profile/${userId}?personal_task=${task.personal.id}`
-      : `/${task.organization.slug}/projects/${task.project.project_id}/issues/${task.project.id}`,
     dueLabel: task.due === today ? "Today" : task.due ? renderFormattedDate(task.due) : "No due date",
     dueColor: dueNow ? "text-danger-primary" : task.completed ? "text-secondary" : "text-[#009E79]",
   };
@@ -46,17 +47,17 @@ function profileTaskDetails(task: TProfileTask, today: string, userId: string) {
 function ProfileTaskRow({
   task,
   today,
-  userId,
   busy,
   onToggle,
+  onOpen,
 }: {
   task: TProfileTask;
   today: string;
-  userId: string;
   busy: boolean;
   onToggle: (task: TProfileTask) => Promise<void>;
+  onOpen: (task: TProfileTask) => void;
 }) {
-  const { href, dueLabel, dueColor } = profileTaskDetails(task, today, userId);
+  const { dueLabel, dueColor } = profileTaskDetails(task, today);
   return (
     <li className="flex items-center gap-3 border-t border-subtle px-4 py-3 text-13">
       <button
@@ -69,9 +70,9 @@ function ProfileTaskRow({
       >
         {task.completed && <Check className="size-3" />}
       </button>
-      <Link href={href} className="min-w-0 flex-1 truncate hover:underline">
+      <button type="button" onClick={() => onOpen(task)} className="min-w-0 flex-1 truncate text-left hover:underline">
         {task.name}
-      </Link>
+      </button>
       <div className="hidden w-[150px] min-w-0 text-11 sm:block">
         <p className="flex items-center gap-1.5 truncate">
           <span className={`size-1.5 shrink-0 rounded-full ${task.personal ? "bg-[#009E79]" : "bg-[#9855FF]"}`} />
@@ -95,8 +96,46 @@ const ProfileTasks = observer(function ProfileTasks({
   userId: string;
   today: string;
 }) {
-  const { data, error, isLoading, mutate, busy, toggle } = useMyProfileTasks(organizations, userId);
+  const { data, error, isLoading, mutate, busy, toggle, refresh } = useMyProfileTasks(organizations, userId);
+  const { peekIssue, setPeekIssue } = useIssueDetail();
+  const { fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
+  const [editing, setEditing] = useState<TProfileTask | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const openingRef = useRef(false);
+  const openedWorkspace = useRef<string | null>(null);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    if (!peekIssue && openedWorkspace.current) {
+      const slug = openedWorkspace.current;
+      openedWorkspace.current = null;
+      void refreshRef.current(slug);
+    }
+  }, [peekIssue]);
+  const open = async (task: TProfileTask) => {
+    if (openingRef.current) return;
+    if (task.personal) {
+      if (peekIssue) setPeekIssue(undefined);
+      setEditing(task);
+      return;
+    }
+    setEditing(null);
+    openingRef.current = true;
+    setOpening(true);
+    try {
+      const slug = task.organization.slug;
+      await Promise.all([fetchUserWorkspaceInfo(slug), fetchUserProjectPermissions(slug)]);
+      openedWorkspace.current = slug;
+      setPeekIssue({ workspaceSlug: slug, projectId: task.project.project_id, issueId: task.project.id });
+    } catch (error) {
+      console.error("Could not load task permissions", error);
+      setToast({ type: "error", title: "Could not open task", message: "Please try again." });
+    } finally {
+      openingRef.current = false;
+      setOpening(false);
+    }
+  };
   const tasks = showAll ? data : data?.slice(0, 6);
   return (
     <section aria-labelledby="profile-tasks-title" className="rounded-xl border border-subtle bg-surface-1">
@@ -121,14 +160,30 @@ const ProfileTasks = observer(function ProfileTasks({
               key={task.key}
               task={task}
               today={today}
-              userId={userId}
               busy={busy.has(task.key)}
               onToggle={toggle}
+              onOpen={(item) => void open(item)}
             />
           ))}
         </ul>
       ) : (
         <p className="border-t border-subtle px-4 py-6 text-13 text-secondary">No tasks yet.</p>
+      )}
+      {opening && (
+        <p role="status" className="px-4 pb-3 text-12 text-secondary">
+          Opening task...
+        </p>
+      )}
+      <HomePeekOverviewsRoot />
+      {editing?.personal && (
+        <PersonalTaskDialog
+          key={editing.key}
+          workspaceSlug={editing.organization.slug}
+          task={editing.personal}
+          presentation="side-panel"
+          onClose={() => setEditing(null)}
+          onSaved={() => void refresh(editing.organization.slug)}
+        />
       )}
     </section>
   );

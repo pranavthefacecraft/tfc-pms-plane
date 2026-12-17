@@ -299,22 +299,22 @@ export function TodayActivity({
             >
               <thead>
                 <tr className="font-normal text-11 text-secondary">
-                  <th scope="col" className="font-normal w-[32%] pt-0 pb-2 pl-4 sm:pl-5">
+                  <th scope="col" className="font-normal w-[32%] pt-0 pb-4 pl-4 sm:pb-5 sm:pl-5">
                     ACTIVITY
                   </th>
-                  <th scope="col" className="font-normal w-[16%] px-2 pt-0 pb-2">
+                  <th scope="col" className="font-normal w-[16%] px-2 pt-0 pb-4 sm:pb-5">
                     ORGANISATION
                   </th>
-                  <th scope="col" className="font-normal w-[15%] px-2 pt-0 pb-2">
+                  <th scope="col" className="font-normal w-[15%] px-2 pt-0 pb-4 sm:pb-5">
                     PEOPLE
                   </th>
-                  <th scope="col" className="font-normal w-[12%] px-2 pt-0 pb-2">
+                  <th scope="col" className="font-normal w-[12%] px-2 pt-0 pb-4 sm:pb-5">
                     SOURCE
                   </th>
-                  <th scope="col" className="font-normal w-[17%] px-2 pt-0 pb-2">
+                  <th scope="col" className="font-normal w-[17%] px-2 pt-0 pb-4 sm:pb-5">
                     DUE / TIME
                   </th>
-                  <th scope="col" className="font-normal w-[8%] pt-0 pr-4 pb-2 text-center sm:pr-5">
+                  <th scope="col" className="font-normal w-[8%] pt-0 pr-4 pb-4 text-center sm:pr-5 sm:pb-5">
                     ACTIONS
                   </th>
                 </tr>

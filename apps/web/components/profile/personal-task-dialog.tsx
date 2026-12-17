@@ -16,6 +16,7 @@ import { TaskFormContent } from "@/components/common/task-form-content";
 import type { TTaskFormPresentation } from "@/components/common/task-form-content";
 import { TaskDateField } from "./task-date-field";
 import { PersonalTaskStageSelect } from "./personal-task-stage-select";
+import { NewTaskPanel } from "./new-task-panel";
 
 type Props = {
   workspaceSlug: string;
@@ -29,7 +30,48 @@ type Props = {
 
 const fieldClass = "w-full rounded border border-subtle bg-surface-1 px-3 py-2 text-13";
 
-export function PersonalTaskDialog({
+export function PersonalTaskDialog(props: Props) {
+  if (props.task) {
+    const task = props.task;
+    return (
+      <NewTaskPanel
+        workspaceSlug={props.workspaceSlug}
+        personalLocked
+        defaults={{
+          name: task.name,
+          description: task.description,
+          priority: task.priority,
+          stage: task.stage,
+          status: task.status,
+          start_date: task.start_date,
+          target_date: task.target_date,
+        }}
+        onClose={props.onClose}
+        onSaved={() => {}}
+        edit={{
+          attachments: [],
+          subtasks: [],
+          errorMessage: personalTaskError,
+          save: async (draft) => {
+            const saved = await personalTaskService.update(props.workspaceSlug, task.id, {
+              name: draft.name.trim(),
+              description: draft.description,
+              priority: draft.priority,
+              stage: draft.stage,
+              status: draft.status,
+              start_date: draft.start_date,
+              target_date: draft.target_date,
+            });
+            props.onSaved(saved);
+          },
+        }}
+      />
+    );
+  }
+  return <PersonalTaskCreateDialog {...props} />;
+}
+
+function PersonalTaskCreateDialog({
   workspaceSlug,
   task,
   onClose,

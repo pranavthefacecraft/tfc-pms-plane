@@ -38,6 +38,7 @@ vi.mock("@/hooks/store/use-issue-detail", () => ({
     fetchAttachments: state.refresh,
     fetchSubIssues: state.refresh,
     fetchActivities: state.refresh,
+    fetchComments: state.refresh,
   }),
 }));
 vi.mock("@/hooks/store/use-member", () => ({
@@ -58,6 +59,9 @@ vi.mock("@/hooks/store/use-workspace", () => ({
 }));
 vi.mock("@/components/editor/rich-text", () => ({
   RichTextEditor: ({ initialValue }: { initialValue: string }) => <div data-description={initialValue} />,
+}));
+vi.mock("@/components/issues/issue-detail/issue-activity", () => ({
+  IssueActivity: () => <section aria-label="Comments and activity">Comments &amp; Activity</section>,
 }));
 vi.mock("@/services/issue/issue_relation.service", () => ({
   IssueRelationService: class {
@@ -297,12 +301,37 @@ it("prefills the shared task form and discards edits on cancel", async () => {
   expect(host.textContent).toContain("Waiting task");
   expect(host.textContent).toContain("brief.pdf");
   expect(host.textContent).toContain("Existing subtask");
+  expect(host.querySelector('[aria-label="Comments and activity"]')).not.toBeNull();
+  expect(host.querySelector("form")?.querySelector('[aria-label="Comments and activity"]')).toBeNull();
+  expect(
+    Array.from(host.querySelectorAll("[data-task-detail-field-value]"), (value) =>
+      value.parentElement?.firstElementChild?.textContent?.trim()
+    )
+  ).toEqual([
+    "Organisation",
+    "Project",
+    "Assigned to",
+    "Due date",
+    "Priority",
+    "Section",
+    "Stage",
+    "Status",
+    "Dependencies",
+  ]);
   expect(host.querySelector("[data-description]")?.getAttribute("data-description")).toContain("<strong>");
   await change("Task name", "Unsaved change");
   await act(() => button("Cancel").click());
   expect(state.close).toHaveBeenCalledOnce();
   expect(state.update).not.toHaveBeenCalled();
   expect(state.issue).not.toHaveBeenCalled();
+});
+
+it("reports and retries a failure to load comments and activity", async () => {
+  state.refresh.mockRejectedValueOnce(new Error("Unavailable"));
+  await renderEdit();
+  await vi.waitFor(() => expect(host.textContent).toContain("Could not load comments and activity."));
+  await act(async () => button("Retry").click());
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Comments and activity"]')).not.toBeNull());
 });
 
 it("updates the existing task and only saves changed fields and dependencies", async () => {
@@ -374,17 +403,19 @@ it("matches the field list and keeps project-only actions disabled for private t
     "New Task",
     "Assigned to",
     "Due date",
-    "Link to Project",
+    "Organisation",
+    "Project",
     "Dependencies",
     "Priority",
     "Stage",
     "Status",
-    "Attach File",
+    "Attached Files",
     "Description",
     "Subtasks",
   ])
     expect(host.textContent).toContain(field);
   expect(host.textContent).not.toContain("Start date");
+  expect(host.querySelector('[aria-label="Comments and activity"]')).toBeNull();
   expect(button("Add dependency").disabled).toBe(true);
   expect(button("+ Add subtask").disabled).toBe(true);
   expect(host.querySelector<HTMLInputElement>('[type="file"]')?.disabled).toBe(true);
@@ -544,14 +575,14 @@ it("uses the task-detail property order and saves the selected project section",
     value.parentElement?.firstElementChild?.textContent?.trim()
   );
   expect(labels).toEqual([
+    "Organisation",
+    "Project",
     "Assigned to",
     "Due date",
     "Priority",
     "Section",
     "Stage",
     "Status",
-    "Attach File",
-    "Link to Project",
     "Dependencies",
   ]);
   await change("Task name", "Sectioned task");

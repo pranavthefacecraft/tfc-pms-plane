@@ -12,6 +12,7 @@ import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
 import { PRIORITY_LABELS, taskPriorityColors } from "@/components/projects/project-list.helpers";
 import { TaskDateField } from "./task-date-field";
 import { PersonalTaskStageSelect } from "./personal-task-stage-select";
+import { PERSONAL_STATUSES } from "./my-tasks-properties.helpers";
 import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import type { TPersonalTask } from "@/services/personal-task.service";
@@ -36,16 +37,20 @@ type Props = {
   defaults?: Partial<TNewTaskDraft>;
   /** Keeps the task in `defaults.projectId`. */
   projectLocked?: boolean;
+  /** Keeps an existing personal task private. */
+  personalLocked?: boolean;
   /** Limits the projects offered; personal tasks are not offered when set. */
   allowedProjectIds?: string[];
   createIssue?: TCreateTaskIssue;
   schedule?: boolean;
   edit?: {
-    issueId: string;
+    issueId?: string;
     save: (draft: TNewTaskDraft, progress: TTaskSaveProgress) => Promise<void>;
-    descriptionEditor: (disabled: boolean) => ReactNode;
+    descriptionEditor?: (disabled: boolean) => ReactNode;
     attachments: { id: string; name: string }[];
     subtasks: { id: string; name: string }[];
+    activity?: ReactNode;
+    errorMessage?: (error: unknown) => string;
   };
 };
 
@@ -58,7 +63,6 @@ function useNewTaskForm({
   allowedProjectIds,
   createIssue,
   edit,
-  schedule,
 }: Props) {
   const { joinedProjectIds, getProjectById } = useProject();
   const { getWorkspaceBySlug } = useWorkspace();
@@ -100,7 +104,7 @@ function useNewTaskForm({
     .filter((project) => project && !project.archived_at);
   const personalAllowed = !projectLocked && !allowedProjectIds;
   const validationError =
-    schedule && organization === "workspace" && !draft.projectId
+    organization === "workspace" && !draft.projectId
       ? "Choose a project for the workspace."
       : newTaskValidationError(draft, personalAllowed, projectReady);
   const save = async () => {
@@ -132,6 +136,7 @@ function useNewTaskForm({
           start_date: draft.start_date,
           target_date: draft.target_date,
           stage: draft.stage,
+          ...(draft.status ? { status: draft.status } : {}),
         });
         onSaved(task);
         setToast({
@@ -145,7 +150,7 @@ function useNewTaskForm({
       console.error("Task save failed", cause);
       const saved = Boolean(progress.current.issue) || progress.current.completed.has("issue-update");
       setPartial(saved);
-      const message = `${saved ? (edit ? "Some changes were saved. Retry to finish saving the remaining changes. " : "The task was created, but some details were not saved. Retry to finish without creating another task. ") : ""}${newTaskError(cause)}`;
+      const message = `${saved ? (edit ? "Some changes were saved. Retry to finish saving the remaining changes. " : "The task was created, but some details were not saved. Retry to finish without creating another task. ") : ""}${edit?.errorMessage?.(cause) ?? newTaskError(cause)}`;
       setError(message);
       setToast({ type: "error", title: saved ? "Task partially saved" : "Task could not be saved", message });
     } finally {
@@ -216,11 +221,13 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
     >
       <TaskFormContent presentation={schedule ? "dialog" : "side-panel"} size={schedule ? "sm" : "md"}>
         <div
-          className={`flex shrink-0 items-center justify-between px-5 pt-6 pb-3 ${schedule ? "border-b border-subtle" : ""}`}
+          className={
+            schedule
+              ? "flex shrink-0 items-center justify-between border-b border-subtle px-5 pt-6 pb-3"
+              : "absolute top-5 right-5 z-10"
+          }
         >
-          <DialogTitle
-            render={<h2 className={schedule ? "text-20! font-semibold!" : "text-24! font-semibold!"}>{title}</h2>}
-          >
+          <DialogTitle render={<h2 className={schedule ? "text-20! font-semibold!" : "sr-only"}>{title}</h2>}>
             {title}
           </DialogTitle>
           <button
@@ -234,7 +241,7 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
           </button>
         </div>
         <form
-          className={schedule ? "flex min-h-0 flex-col overflow-y-auto px-5 pt-3 pb-6" : "flex flex-col px-5 pb-6"}
+          className={schedule ? "flex min-h-0 flex-col overflow-y-auto px-5 pt-3 pb-6" : "flex flex-col px-5 pt-5 pb-6"}
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -248,6 +255,7 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
             projects={projects}
             personalAllowed={personalAllowed}
             projectLocked={projectLocked}
+            personalLocked={props.personalLocked}
             organization={organization}
             onOrganizationChange={setOrganization}
             workspaceName={workspaceName}
@@ -281,6 +289,7 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
             />
           </div>
         </form>
+        {edit?.activity && <div className="px-5 pb-6">{edit.activity}</div>}
       </TaskFormContent>
     </Dialog>
   );
@@ -294,6 +303,7 @@ function TaskFormFields({
   projects,
   personalAllowed,
   projectLocked,
+  personalLocked,
   organization,
   onOrganizationChange,
   workspaceName,
@@ -309,6 +319,7 @@ function TaskFormFields({
   projects: ReturnType<typeof useNewTaskForm>["projects"];
   personalAllowed: boolean;
   projectLocked: boolean;
+  personalLocked?: boolean;
   organization: "personal" | "workspace";
   onOrganizationChange: (value: "personal" | "workspace") => void;
   workspaceName: string;
@@ -334,7 +345,7 @@ function TaskFormFields({
   );
   const selectProject = (projectId: string) => {
     onReady(false);
-    if (schedule) onOrganizationChange(projectId || !personalAllowed ? "workspace" : "personal");
+    onOrganizationChange(projectId || !personalAllowed ? "workspace" : "personal");
     onChange({
       projectId,
       sectionId: undefined,
@@ -353,22 +364,15 @@ function TaskFormFields({
       draft={draft}
       projects={projects}
       disabled={disabled}
-      locked={projectLocked}
+      locked={projectLocked || Boolean(personalLocked)}
       personalAllowed={personalAllowed}
-      schedule={schedule}
       organization={organization}
       onChange={selectProject}
     />
   );
   const priorityField = <TaskPriority draft={draft} disabled={disabled} onChange={onChange} />;
   const attachmentsField = (
-    <TaskAttachments
-      draft={draft}
-      disabled={disabled}
-      onChange={onChange}
-      existing={edit?.attachments}
-      schedule={schedule}
-    />
+    <TaskAttachments draft={draft} disabled={disabled} onChange={onChange} existing={edit?.attachments} />
   );
   const advancedToggle = (
     <label className="mb-4 flex w-fit items-center gap-2 text-13">
@@ -391,17 +395,16 @@ function TaskFormFields({
         className="flex flex-col"
       >
         <TaskNameInput id={taskNameId} schedule={schedule} draft={draft} disabled={disabled} onChange={onChange} />
-        {schedule && (
-          <TaskOrganization
-            value={organization}
-            workspaceName={workspaceName}
-            personalAllowed={personalAllowed}
-            disabled={disabled || projectLocked}
-            hasProject={Boolean(draft.projectId)}
-            clearProject={() => selectProject("")}
-            onChange={onOrganizationChange}
-          />
-        )}
+        <TaskOrganization
+          value={organization}
+          workspaceName={workspaceName}
+          personalAllowed={personalAllowed}
+          disabled={disabled || projectLocked || Boolean(personalLocked)}
+          hasProject={Boolean(draft.projectId)}
+          clearProject={() => selectProject("")}
+          onChange={onOrganizationChange}
+        />
+        {!schedule && projectPicker}
         {draft.projectId ? (
           <NewTaskProjectFields
             key={draft.projectId}
@@ -413,24 +416,34 @@ function TaskFormFields({
             scheduleFields={dueDateField}
             priorityField={priorityField}
             schedule={schedule ? { projectPicker, advancedToggle, advanced } : undefined}
-            trailingFields={
-              <>
-                {attachmentsField}
-                {projectPicker}
-              </>
-            }
+            trailingFields={null}
             issueId={edit?.issueId}
           />
         ) : (
           <PrivateTaskFields
             draft={draft}
             disabled={disabled}
+            projectChangeDisabled={Boolean(personalLocked)}
             onChange={onChange}
             onChooseProject={() => projectSelect.current?.focus()}
-            dueDateField={dueDateField}
+            dueDateField={
+              <>
+                {personalLocked && (
+                  <TaskProperty label="Start date">
+                    <TaskDateField
+                      label="Start date"
+                      value={draft.start_date ?? ""}
+                      max={draft.target_date ?? undefined}
+                      disabled={disabled}
+                      onChange={(start_date) => onChange({ start_date })}
+                    />
+                  </TaskProperty>
+                )}
+                {dueDateField}
+              </>
+            }
             projectPicker={projectPicker}
             priorityField={priorityField}
-            attachmentsField={attachmentsField}
             schedule={schedule}
             advanced={advanced}
             advancedToggle={advancedToggle}
@@ -440,7 +453,8 @@ function TaskFormFields({
         <PrivateTaskHint
           hasProject={Boolean(draft.projectId)}
           personalAllowed={personalAllowed}
-          workspaceSelected={schedule && organization === "workspace"}
+          workspaceSelected={organization === "workspace"}
+          personalLocked={Boolean(personalLocked)}
         />
         <TaskDetails
           schedule={schedule}
@@ -509,11 +523,15 @@ function PrivateTaskHint({
   hasProject,
   personalAllowed,
   workspaceSelected,
+  personalLocked,
 }: {
   hasProject: boolean;
   personalAllowed: boolean;
   workspaceSelected: boolean;
+  personalLocked: boolean;
 }) {
+  if (personalLocked)
+    return <p className="mb-3 text-12 text-secondary">Personal tasks are private unless you enable a public link.</p>;
   if (hasProject) return null;
   return (
     <p className="mb-3 text-12 text-secondary">
@@ -545,10 +563,14 @@ function TaskNameInput({
       <input
         id={id}
         aria-label={schedule ? "Task Title" : "Task name"}
-        placeholder={schedule ? "Enter Task Title" : "Task name"}
+        placeholder="Enter Task Title"
         required
         maxLength={255}
-        className="mb-3 rounded border border-subtle bg-transparent px-3 py-2 text-16 font-medium"
+        className={
+          schedule
+            ? "mb-3 rounded border border-subtle bg-transparent px-3 py-2 text-16 font-medium"
+            : "mb-4 w-full bg-transparent pr-10 text-20 font-semibold text-primary outline-none placeholder:text-[#6B7E99]"
+        }
         value={draft.name}
         disabled={disabled}
         onChange={(event) => onChange({ name: event.target.value })}
@@ -610,20 +632,24 @@ function TaskDetails({
   }
   return (
     <>
-      {edit ? (
-        <section aria-label="Description" className="my-3 border-y border-subtle bg-layer-1 p-3 text-13">
-          <h3 className="mb-2 font-medium">Description</h3>
+      {edit?.descriptionEditor ? (
+        <section aria-label="Description" className="my-3 min-h-24 rounded-md border border-subtle p-3 text-13">
+          <h3 className="mb-2 font-semibold">Description</h3>
           {edit.descriptionEditor(disabled)}
         </section>
       ) : (
         <label
-          className={`my-3 flex flex-col gap-2 border-y border-subtle p-3 text-13 font-medium ${schedule ? "" : "bg-layer-1"}`}
+          className={
+            schedule
+              ? "my-3 flex flex-col gap-2 border-y border-subtle p-3 text-13 font-medium"
+              : "my-3 flex min-h-24 flex-col gap-2 rounded-md border border-subtle p-3 text-13 font-semibold"
+          }
         >
           Description
           <textarea
             aria-label="Description"
             placeholder="Add a description..."
-            rows={schedule ? 2 : 4}
+            rows={2}
             maxLength={20000}
             className="font-normal resize-y bg-transparent outline-none"
             value={draft.description}
@@ -633,6 +659,7 @@ function TaskDetails({
         </label>
       )}
       <TaskSubtasks draft={draft} disabled={disabled} onChange={onChange} existing={edit?.subtasks} />
+      {!schedule && attachments}
       {schedule && (
         <>
           {attachments}
@@ -696,12 +723,12 @@ function ScheduleActivityType({ tabId, panelId }: { tabId: string; panelId: stri
 function PrivateTaskFields({
   draft,
   disabled,
+  projectChangeDisabled,
   onChange,
   onChooseProject,
   dueDateField,
   projectPicker,
   priorityField,
-  attachmentsField,
   schedule,
   advanced,
   advancedToggle,
@@ -709,12 +736,12 @@ function PrivateTaskFields({
 }: {
   draft: TNewTaskDraft;
   disabled: boolean;
+  projectChangeDisabled: boolean;
   onChange: (patch: Partial<TNewTaskDraft>) => void;
   onChooseProject: () => void;
   dueDateField: ReactNode;
   projectPicker: ReactNode;
   priorityField: ReactNode;
-  attachmentsField: ReactNode;
   schedule: boolean;
   advanced: boolean;
   advancedToggle: ReactNode;
@@ -723,9 +750,9 @@ function PrivateTaskFields({
   return (
     <>
       <PrivateProjectFields
-        disabled={disabled}
+        disabled={disabled || projectChangeDisabled}
         onChooseProject={onChooseProject}
-        workspaceSelected={schedule && workspaceSelected}
+        workspaceSelected={workspaceSelected}
       />
       {dueDateField}
       {schedule && !advanced && projectPicker}
@@ -742,10 +769,24 @@ function PrivateTaskFields({
             />
           </TaskProperty>
           <TaskProperty label="Status">
-            <span className="rounded-full bg-layer-1 px-2 py-1 text-12 text-secondary">No status</span>
+            <select
+              aria-label="Status"
+              className={taskValueClass}
+              value={draft.status ?? ""}
+              disabled={disabled}
+              onChange={(event) => {
+                const status = PERSONAL_STATUSES.find((option) => option.id === event.target.value);
+                if (status) onChange({ status: status.id });
+              }}
+            >
+              {PERSONAL_STATUSES.map((status) => (
+                <option key={status.id} value={status.id}>
+                  {status.name}
+                </option>
+              ))}
+            </select>
           </TaskProperty>
-          {!schedule && attachmentsField}
-          {projectPicker}
+          {schedule && projectPicker}
           <TaskProperty label="Dependencies">
             <button type="button" disabled className="py-1 text-13 text-placeholder">
               Add dependency
@@ -762,21 +803,19 @@ function TaskAttachments({
   disabled,
   onChange,
   existing,
-  schedule = false,
 }: {
   draft: TNewTaskDraft;
   disabled: boolean;
   onChange: (patch: Partial<TNewTaskDraft>) => void;
   existing?: { id: string; name: string }[];
-  schedule?: boolean;
 }) {
   const enabled = !disabled && Boolean(draft.projectId);
   const contents = (
     <>
       <label
-        className={`${schedule ? "inline-flex size-10 items-center justify-center rounded border border-dashed border-subtle text-16" : "inline-block py-1 text-13"} ${enabled ? (schedule ? "cursor-pointer text-[#135DDD]" : "cursor-pointer") : "cursor-not-allowed text-placeholder"}`}
+        className={`inline-flex size-10 items-center justify-center rounded border border-dashed border-subtle text-16 ${enabled ? "cursor-pointer text-[#135DDD]" : "cursor-not-allowed text-placeholder"}`}
       >
-        {schedule ? <span aria-hidden="true">+</span> : "Add file"}
+        <span aria-hidden="true">+</span>
         <input
           aria-label="Attach File"
           type="file"
@@ -810,16 +849,14 @@ function TaskAttachments({
           </button>
         </div>
       ))}
-      {schedule && !draft.projectId && <p className="text-12 text-secondary">Choose a project to attach files.</p>}
+      {!draft.projectId && <p className="text-12 text-secondary">Choose a project to attach files.</p>}
     </>
   );
-  return schedule ? (
+  return (
     <section aria-label="Attached Files" className="mt-4">
       <h3 className="mb-2 text-13 font-semibold">Attached Files</h3>
       {contents}
     </section>
-  ) : (
-    <TaskProperty label="Attach File">{contents}</TaskProperty>
   );
 }
 
@@ -888,7 +925,6 @@ function TaskProjectPicker({
   disabled,
   locked,
   personalAllowed,
-  schedule,
   organization,
   onChange,
 }: {
@@ -898,12 +934,11 @@ function TaskProjectPicker({
   disabled: boolean;
   locked: boolean;
   personalAllowed: boolean;
-  schedule: boolean;
   organization: "personal" | "workspace";
   onChange: (projectId: string) => void;
 }) {
   const emptyLabel =
-    schedule && organization === "workspace" && !draft.projectId
+    organization === "workspace" && !draft.projectId
       ? "Select Project"
       : personalAllowed
         ? "No project (Private to you)"
@@ -911,7 +946,7 @@ function TaskProjectPicker({
           ? ""
           : "Choose a project";
   return (
-    <TaskProperty label={schedule ? "Project" : "Link to Project"}>
+    <TaskProperty label="Project">
       <select
         ref={selectRef}
         aria-label="Link to Project"

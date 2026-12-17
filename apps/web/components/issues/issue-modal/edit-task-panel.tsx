@@ -7,6 +7,7 @@ import { EFileAssetType, EIssuesStoreType } from "@plane/types";
 import type { TIssue } from "@plane/types";
 import { TaskFormContent } from "@/components/common/task-form-content";
 import { RichTextEditor } from "@/components/editor/rich-text";
+import { IssueActivity } from "@/components/issues/issue-detail/issue-activity";
 import { NewTaskPanel } from "@/components/profile/new-task-panel";
 import { saveProjectTaskDetails } from "@/components/profile/new-task.helpers";
 import type { TNewTaskDraft } from "@/components/profile/new-task.helpers";
@@ -115,7 +116,7 @@ function EditTaskForm({
   const { defaults } = initial;
   const { mutate } = useSWRConfig();
   const { updateIssue } = useIssuesActions(EIssuesStoreType.PROJECT);
-  const { fetchRelations, fetchAttachments, fetchSubIssues, fetchActivities } = useIssueDetail();
+  const { fetchRelations, fetchAttachments, fetchSubIssues, fetchActivities, fetchComments } = useIssueDetail();
   const { getWorkspaceBySlug } = useWorkspace();
   const { uploadEditorAsset, duplicateEditorAsset } = useEditorAsset();
   const editor = useRef<EditorRefApi>(null);
@@ -123,6 +124,11 @@ function EditTaskForm({
   const originalHTML = initial.issue.description_html || "<p></p>";
   const description = useRef<string | undefined>(undefined);
   const uploaded = useRef<string[]>([]);
+  const activity = useSWR(
+    ["edit-task-activity", slug, projectId, issueId],
+    () => Promise.all([fetchActivities(slug, projectId, issueId), fetchComments(slug, projectId, issueId)]),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
   const refresh = (draft: TNewTaskDraft) => {
     refreshTaskData(
       mutate(
@@ -149,6 +155,24 @@ function EditTaskForm({
         issueId,
         attachments: initial.attachments,
         subtasks: initial.subtasks,
+        activity: activity.error ? (
+          <p role="alert">
+            Could not load comments and activity.{" "}
+            <button type="button" className="underline" onClick={() => void activity.mutate()}>
+              Retry
+            </button>
+          </p>
+        ) : activity.isLoading ? (
+          <p role="status">Loading comments and activity...</p>
+        ) : (
+          <IssueActivity
+            workspaceSlug={slug}
+            projectId={projectId}
+            issueId={issueId}
+            presentation="drawer"
+            includeActivity
+          />
+        ),
         descriptionEditor: (disabled) => (
           <RichTextEditor
             ref={editor}

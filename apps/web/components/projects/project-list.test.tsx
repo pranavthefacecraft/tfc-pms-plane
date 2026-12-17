@@ -300,6 +300,10 @@ describe("ProjectList", () => {
       "High",
       "Urgent",
     ]);
+    expect(options[0].querySelector('span[aria-hidden="true"]')?.classList.contains("text-14")).toBe(true);
+    for (const option of options.slice(1)) {
+      expect(option.querySelector('span[aria-hidden="true"]')?.classList.contains("text-12")).toBe(true);
+    }
     expect(options[2].getAttribute("aria-checked")).toBe("true");
     const selectedBadge = options[2].querySelector(':scope > span[aria-hidden="true"]')!;
     const selectedTick = options[2].querySelector("[data-checked]")!;

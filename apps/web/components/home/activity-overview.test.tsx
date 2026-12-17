@@ -415,7 +415,17 @@ it("uses compact white Overview controls, including an active filter", async () 
   const filter = button("Filter")!;
   const sort = button("Sort")!;
   for (const control of [filter, sort]) {
-    for (const style of ["h-7", "w-[76px]", "gap-1", "rounded-lg", "border", "bg-white", "px-3"]) {
+    for (const style of [
+      "h-7",
+      "w-[76px]",
+      "cursor-pointer",
+      "gap-1",
+      "rounded-lg",
+      "border",
+      "bg-white",
+      "px-3",
+      "hover:bg-layer-1-hover",
+    ]) {
       expect(control.classList.contains(style)).toBe(true);
     }
   }
@@ -425,6 +435,7 @@ it("uses compact white Overview controls, including an active filter", async () 
   expect(button("Filter (active)")).toBe(filter);
   expect(filter.querySelector(".sr-only")?.textContent).toBe(" (active)");
   expect(filter.classList.contains("bg-white")).toBe(true);
+  expect(filter.classList.contains("hover:bg-layer-1-hover")).toBe(true);
   expect(filter.classList.contains("bg-[#EAF2FF]")).toBe(false);
   expect(filter.classList.contains("border-[#135DDD]")).toBe(true);
 });
@@ -691,6 +702,12 @@ it("matches the activity table columns, project subtitles, assignee initials and
     "DUE / TIME",
     "ACTIONS",
   ]);
+  expect(table.parentElement?.classList.contains("py-4")).toBe(true);
+  expect(table.parentElement?.classList.contains("sm:py-5")).toBe(true);
+  for (const header of table.querySelectorAll("th")) {
+    expect(header.classList.contains("pb-4")).toBe(true);
+    expect(header.classList.contains("sm:pb-5")).toBe(true);
+  }
   const rows = table.querySelectorAll<HTMLTableRowElement>("tbody tr");
   expect(rows).toHaveLength(2);
   expect(rows[0].textContent).toContain("Website Redesign");

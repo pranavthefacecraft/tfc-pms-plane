@@ -79,6 +79,16 @@ it("renders activity separately without a comment composer", async () => {
   expect(state.feed).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "activity" }));
 });
 
+it("includes activity in the drawer feed when requested", async () => {
+  await act(() =>
+    root.render(
+      <IssueActivity workspaceSlug="team" projectId="project" issueId="task" presentation="drawer" includeActivity />
+    )
+  );
+  expect(host.querySelector("[data-composer]")).not.toBeNull();
+  expect(state.feed).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "all" }));
+});
+
 it("keeps the full page activity layout and hides the composer for read-only tasks", async () => {
   await render();
   expect(host.querySelector("h3")?.textContent).toBe("common.activity");

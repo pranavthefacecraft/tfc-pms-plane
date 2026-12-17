@@ -15,6 +15,10 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   patch: vi.fn(),
   toast: vi.fn(),
+  workspaceInfo: vi.fn(),
+  permissions: vi.fn(),
+  setPeek: vi.fn(),
+  closePeek: () => {},
   workspaces: {} as Record<string, IWorkspace>,
 }));
 vi.mock("@/hooks/store/user", () => ({
@@ -22,6 +26,49 @@ vi.mock("@/hooks/store/user", () => ({
     data: { id: "me", first_name: "Maya", last_name: "Patel", email: "maya@example.com", user_timezone: "UTC" },
   }),
   useUserProfile: () => ({ data: { role: "Operations Manager" } }),
+  useUserPermissions: () => ({
+    fetchUserWorkspaceInfo: state.workspaceInfo,
+    fetchUserProjectPermissions: state.permissions,
+  }),
+}));
+vi.mock("@/hooks/store/use-issue-detail", async () => {
+  const { useState } = await import("react");
+  return {
+    useIssueDetail: () => {
+      const [peekIssue, setPeekIssue] = useState<{ workspaceSlug: string } | undefined>();
+      state.closePeek = () => setPeekIssue(undefined);
+      return {
+        peekIssue,
+        setPeekIssue: (value: { workspaceSlug: string } | undefined) => {
+          state.setPeek(value);
+          setPeekIssue(value);
+        },
+      };
+    },
+  };
+});
+vi.mock("@/components/issues/peek-overview/peek-overviews", () => ({
+  HomePeekOverviewsRoot: () => <button onClick={() => state.closePeek()}>Close project drawer</button>,
+}));
+vi.mock("@/components/profile/personal-task-dialog", () => ({
+  PersonalTaskDialog: ({
+    workspaceSlug,
+    task,
+    presentation,
+    onSaved,
+    onClose,
+  }: {
+    workspaceSlug: string;
+    task: { id: string };
+    presentation: string;
+    onSaved: () => void;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" data-workspace={workspaceSlug} data-task={task.id} data-presentation={presentation}>
+      <button onClick={onSaved}>Save personal task</button>
+      <button onClick={onClose}>Close personal drawer</button>
+    </div>
+  ),
 }));
 vi.mock("@/hooks/store/use-workspace", () => ({ useWorkspace: () => ({ workspaces: state.workspaces }) }));
 vi.mock("@/hooks/use-current-time", () => ({
@@ -126,6 +173,8 @@ beforeEach(() => {
   );
   state.update.mockResolvedValue({});
   state.patch.mockResolvedValue({});
+  state.workspaceInfo.mockResolvedValue({});
+  state.permissions.mockResolvedValue({});
   state.members.mockResolvedValue([]);
   host = document.createElement("div");
   document.body.append(host);
@@ -167,8 +216,7 @@ it("renders real profile data, memberships, tasks and recent project links in th
   expect(tasks.querySelectorAll("li")).toHaveLength(4);
   expect(tasks.textContent).toContain("Review personal plan");
   expect(tasks.textContent).toContain("Today");
-  expect(tasks.querySelector('a[href="/team/projects/website/issues/review/"]')).not.toBeNull();
-  expect(tasks.querySelector('a[href="/personal/profile/me/?personal_task=private"]')).not.toBeNull();
+  expect([...tasks.querySelectorAll("button")].some((button) => button.textContent === task.name)).toBe(true);
   const memberships = host.querySelector('section[aria-labelledby="profile-organizations-title"]')!;
   expect(memberships.textContent).toContain("Bali Smile");
   expect(memberships.textContent).toContain("Owner");
@@ -179,6 +227,43 @@ it("renders real profile data, memberships, tasks and recent project links in th
   expect(host.textContent).toContain("Team management is not available yet.");
   expect(state.personal).not.toHaveBeenCalledWith("guest");
   expect(host.querySelector<HTMLButtonElement>('[aria-label="Complete Guest task"]')?.disabled).toBe(true);
+});
+
+it("opens project tasks in their source organisation and refreshes the profile when the drawer closes", async () => {
+  await render();
+  await click("Guest task");
+  expect(state.workspaceInfo).toHaveBeenCalledWith("guest");
+  expect(state.permissions).toHaveBeenCalledWith("guest");
+  expect(state.setPeek).toHaveBeenCalledWith({ workspaceSlug: "guest", projectId: "website", issueId: "guest-task" });
+  const before = state.assigned.mock.calls.length;
+  await click("Close project drawer");
+  expect(state.assigned.mock.calls.length).toBeGreaterThan(before);
+});
+
+it("opens personal tasks in a side panel and refreshes after saving", async () => {
+  await render();
+  await click("Review personal plan");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("personal");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-task")).toBe("private");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-presentation")).toBe("side-panel");
+  const before = state.personal.mock.calls.length;
+  await click("Save personal task");
+  expect(state.personal.mock.calls.length).toBeGreaterThan(before);
+  await click("Close personal drawer");
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("reports permission-loading failures instead of opening a project drawer", async () => {
+  state.permissions.mockRejectedValue(new Error("Offline"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await render();
+    await click("Guest task");
+    expect(state.setPeek).not.toHaveBeenCalled();
+    expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not open task" }));
+  } finally {
+    log.mockRestore();
+  }
 });
 
 it("ranks shared task collaborators across organisations and offers an organisation choice for invitations", async () => {
