@@ -25,6 +25,8 @@ export type TTaskSaveProgress = { issue?: TIssue; completed: Set<string> };
 export type TCreateTaskIssue = (projectId: string, data: Partial<TIssue>) => Promise<TIssue | undefined>;
 
 export const taskFileKey = (file: File) => JSON.stringify([file.name, file.size, file.type, file.lastModified]);
+export const taskFileSizeError = (file: File, maxFileSize: number) =>
+  `${file.name} exceeds the ${maxFileSize / 1024 / 1024} MB file size limit.`;
 export const taskValueClass =
   "min-w-0 w-full rounded border-0 bg-transparent px-0 py-1 text-13 text-primary outline-none focus:ring-1 focus:ring-accent-primary disabled:cursor-not-allowed disabled:text-placeholder";
 const issues = new IssueService();
@@ -47,11 +49,18 @@ export function taskDescriptionHTML(description: string) {
   return `<p>${content.innerHTML.replaceAll("\n", "<br>")}</p>`;
 }
 
-export function newTaskValidationError(draft: TNewTaskDraft, personalAllowed: boolean, projectReady: boolean) {
+export function newTaskValidationError(
+  draft: TNewTaskDraft,
+  personalAllowed: boolean,
+  projectReady: boolean,
+  maxFileSize: number
+) {
   if (!draft.name.trim()) return "Enter a task name.";
   if (!draft.projectId && !personalAllowed) return "Choose a project.";
   if (draft.subtasks.some((task) => !task.name.trim())) return "Enter a name for every subtask.";
   if (draft.projectId && !projectReady) return "Project fields are not ready. Wait for them to load or use Retry.";
+  const oversizedFile = draft.files.find((file) => file.size > maxFileSize);
+  if (oversizedFile) return taskFileSizeError(oversizedFile, maxFileSize);
   return "";
 }
 

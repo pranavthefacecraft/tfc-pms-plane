@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   files: vi.fn(),
   workspaceInfo: vi.fn(),
   permissions: vi.fn(),
+  projectDetails: vi.fn(),
   fields: vi.fn(),
   setField: vi.fn(),
   memberPicker: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("@/hooks/store/user", () => ({
   }),
 }));
 vi.mock("@/hooks/store/use-workspace", () => ({ useWorkspace: () => ({ workspaces: state.workspaces }) }));
+vi.mock("@/hooks/store/use-project", () => ({ useProject: () => ({ fetchProjectDetails: state.projectDetails }) }));
 vi.mock("@/hooks/use-organization-projects", () => ({
   orderedOrganizations: (workspaces: Record<string, unknown>) => Object.values(workspaces),
 }));
@@ -102,6 +104,23 @@ vi.mock("@/components/projects/custom-fields/service", () => ({
 }));
 vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
 vi.mock("@/components/issues/peek-overview", () => ({ IssuePeekOverview: () => null }));
+vi.mock("@/components/issues/issue-modal/edit-task-panel", () => ({
+  EditTaskPanel: ({
+    slug,
+    projectId,
+    issueId,
+    onClose,
+  }: {
+    slug: string;
+    projectId: string;
+    issueId: string;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" data-workspace={slug} data-project={projectId} data-issue={issueId}>
+      <button onClick={onClose}>Close editor</button>
+    </div>
+  ),
+}));
 vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
 vi.mock("./my-tasks-timeline", () => ({
   MyTasksTimeline: ({
@@ -196,6 +215,7 @@ beforeEach(() => {
   };
   state.workspaceInfo.mockResolvedValue({});
   state.permissions.mockResolvedValue({});
+  state.projectDetails.mockResolvedValue({});
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -530,7 +550,8 @@ it("renders Figma columns and actual personal/project task data without legacy p
   expect(host.textContent).toContain("Set due date");
   expect(host.textContent).not.toContain("Summary");
   await click("Website Builder");
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
+  await click("Close editor");
   await click("Buy supplies");
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Buy supplies");
 });
@@ -785,9 +806,40 @@ it("opens and completes tasks in their source organisations", async () => {
   await click("Other task");
   expect(state.workspaceInfo).toHaveBeenCalledWith("other", { background: true });
   expect(state.permissions).toHaveBeenCalledWith("other");
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
+  expect(state.projectDetails).toHaveBeenCalledWith("other", "project");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("other");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("other-task");
+  await click("Close editor");
   await click("Complete Other task");
   expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { state_id: "done" });
+});
+
+it("refreshes the task list when the editor closes", async () => {
+  await render();
+  await click("Website Builder");
+  const calls = state.assigned.mock.calls.length;
+  await click("Close editor");
+  await vi.waitFor(() => expect(state.assigned.mock.calls.length).toBeGreaterThan(calls));
+});
+
+it("opens a subtask in the shared editor and refreshes the expanded list on close", async () => {
+  state.assigned.mockResolvedValue([{ ...project, subtask_count: 1 }]);
+  state.subtasks.mockResolvedValue([{ id: "child", name: "Child task" }]);
+  await render();
+  await click("Expand subtasks for Website Builder");
+  await click("Child task");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("child");
+  const calls = state.subtasks.mock.calls.length;
+  await click("Close editor");
+  await vi.waitFor(() => expect(state.subtasks.mock.calls.length).toBeGreaterThan(calls));
+});
+
+it("reports a failure to prepare the task editor", async () => {
+  state.projectDetails.mockRejectedValueOnce(new Error("offline"));
+  await render();
+  await click("Website Builder");
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not open task" }));
 });
 
 it("shows tasks from other organisations in board, calendar, and timeline and updates their source", async () => {
@@ -812,7 +864,8 @@ it("shows tasks from other organisations in board, calendar, and timeline and up
   expect(state.workspaceInfo).toHaveBeenCalledWith("other", { background: true });
   expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Board");
   expect(host.querySelector('[aria-label="My Tasks board"]')).not.toBeNull();
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("other-task");
+  await click("Close editor");
   await drag("Other task", "Later");
   expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { target_date: "2026-11-04" });
   await click("Task Calendar");
@@ -842,6 +895,10 @@ it("keeps other organisations' guest tasks read-only on board and timeline", asy
   await render();
   await click("Board");
   expect(host.querySelector<HTMLButtonElement>('button[aria-label="Guest task"]')?.draggable).toBe(false);
+  await click("Guest task");
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "other-task" });
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(state.projectDetails).not.toHaveBeenCalled();
   await click("Timeline");
   const reschedule = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Reschedule Guest task"
@@ -1086,7 +1143,7 @@ it("shows fixed date groups on the board, including empty groups", async () => {
     "none"
   );
   await click("Website Builder");
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
 });
 
 it("shows project counts and expands subtasks with priority and completion", async () => {
@@ -1235,7 +1292,7 @@ it("keeps guest project tasks clickable but not draggable", async () => {
   await drag("Website Builder", "Later");
   expect(state.patch).not.toHaveBeenCalled();
   await click("Website Builder");
-  expect(state.peek).toHaveBeenCalled();
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
 });
 
 it("applies filters to the board", async () => {
@@ -1273,7 +1330,7 @@ it("shows dated tasks on a Monday-first month calendar and opens them", async ()
   expect(calendar?.textContent).toContain("1 task without dates");
   const chip = day("Saturday, 31 October 2026")?.querySelector<HTMLButtonElement>('button[title="Website Builder"]');
   await act(() => chip?.click());
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
 });
 
 it("navigates calendar periods and returns to today", async () => {
@@ -1345,7 +1402,8 @@ it("loads files for tasks from their source organisations", async () => {
     item.textContent?.includes("other file")
   );
   await act(() => other?.querySelector("button")?.click());
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "assigned" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("other");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
 });
 
 it("reports and retries a file loading failure in any organisation", async () => {
@@ -1415,7 +1473,7 @@ it("shows task attachments and links on the files tab with type filters and sear
 
   const openTask = section()?.querySelector<HTMLButtonElement>('button[title="Open WEB-1"]');
   await act(() => openTask?.click());
-  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
 
   await act(() =>
     host

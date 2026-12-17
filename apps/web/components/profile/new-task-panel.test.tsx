@@ -7,6 +7,7 @@ import { NewTaskPanel } from "./new-task-panel";
 import { EditTaskPanel } from "@/components/issues/issue-modal/edit-task-panel";
 import { IssueAssignmentAndDueDate } from "@/components/issues/issue-detail/summary-properties";
 import type { TNewTaskDraft } from "./new-task.helpers";
+import { PERSONAL_STATUSES } from "./my-tasks-properties.helpers";
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
@@ -29,8 +30,9 @@ const state = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
   search: vi.fn(),
   role: 20,
+  fileSizeLimit: 5 * 1024 * 1024,
 }));
-vi.mock("@/hooks/use-issues-actions", () => ({ useIssuesActions: () => ({ updateIssue: state.update }) }));
+vi.mock("@/hooks/store/use-issues", () => ({ useIssues: () => ({ issues: { updateIssue: state.update } }) }));
 vi.mock("@/hooks/store/use-issue-detail", () => ({
   useIssueDetail: () => ({
     issue: { getIssueById: () => ({ assignee_ids: ["teammate"] }), fetchIssue: state.fetchIssue },
@@ -42,7 +44,10 @@ vi.mock("@/hooks/store/use-issue-detail", () => ({
   }),
 }));
 vi.mock("@/hooks/store/use-member", () => ({
-  useMember: () => ({ project: { fetchProjectMembers: state.fetchMembers } }),
+  useMember: () => ({
+    getUserDetails: () => ({ display_name: "Alex Teammate" }),
+    project: { fetchProjectMembers: state.fetchMembers },
+  }),
 }));
 vi.mock("@/components/issues/issue-detail/relation-select", () => ({ IssueRelationSelect: () => null }));
 vi.mock("@/components/project-sections/section-select", () => ({
@@ -58,7 +63,9 @@ vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({ getWorkspaceBySlug: () => ({ id: "team", name: "Team Space" }) }),
 }));
 vi.mock("@/components/editor/rich-text", () => ({
-  RichTextEditor: ({ initialValue }: { initialValue: string }) => <div data-description={initialValue} />,
+  RichTextEditor: ({ initialValue, containerClassName }: { initialValue: string; containerClassName?: string }) => (
+    <div data-description={initialValue} className={containerClassName} />
+  ),
 }));
 vi.mock("@/components/issues/issue-detail/issue-activity", () => ({
   IssueActivity: () => <section aria-label="Comments and activity">Comments &amp; Activity</section>,
@@ -87,7 +94,9 @@ vi.mock("@/hooks/store/user", () => ({
     getWorkspaceRoleByWorkspaceSlug: () => state.role,
   }),
 }));
-vi.mock("@/hooks/store/use-instance", () => ({ useInstance: () => ({ config: { is_smtp_configured: true } }) }));
+vi.mock("@/hooks/store/use-instance", () => ({
+  useInstance: () => ({ config: { is_smtp_configured: true, file_size_limit: state.fileSizeLimit } }),
+}));
 vi.mock("@/hooks/store/use-project", () => ({
   useProject: () => ({
     joinedProjectIds: ["project", "other"],
@@ -126,12 +135,16 @@ vi.mock("@/components/dropdowns/member/member-select", () => ({
     disabled,
     emptyMessage,
     footer,
+    triggerIcon,
+    placeholder,
   }: {
     value: string[];
     onChange: (ids: string[]) => void;
     disabled: boolean;
     emptyMessage?: (query: string) => ReactNode;
     footer?: ReactNode;
+    triggerIcon?: ReactNode;
+    placeholder?: string;
   }) => {
     const [open, setOpen] = useState(false);
     return (
@@ -145,10 +158,15 @@ vi.mock("@/components/dropdowns/member/member-select", () => ({
           <option value="">Choose teammate</option>
           <option value="teammate">Alex</option>
         </select>
-        {emptyMessage?.("new@example.com")}
-        <button type="button" disabled={disabled} onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          aria-label={triggerIcon ? placeholder : undefined}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+        >
           Open assignee dropdown
         </button>
+        {open && emptyMessage?.("new@example.com")}
         {open && footer}
       </>
     );
@@ -176,6 +194,7 @@ const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 
 beforeEach(() => {
   vi.resetAllMocks();
   state.role = 20;
+  state.fileSizeLimit = 5 * 1024 * 1024;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   vi.stubGlobal(
@@ -207,6 +226,7 @@ beforeEach(() => {
     assignee_ids: ["teammate"],
     state_id: "todo",
   });
+  state.fetchIssue.mockImplementation((...args: unknown[]) => state.retrieve(...args));
   state.states.mockResolvedValue([
     { id: "todo", name: "To do" },
     { id: "doing", name: "In progress" },
@@ -242,12 +262,45 @@ async function render(defaults?: Partial<TNewTaskDraft>, schedule = false) {
   );
 }
 async function change(label: string, value: string) {
+  if (label === "Status") {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Status"]')!.click());
+    const name =
+      PERSONAL_STATUSES.find((status) => status.id === value)?.name ?? (value === "approved" ? "Approved" : value);
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.querySelector(".truncate")?.textContent === name
+    )!;
+    await act(async () => option.click());
+    return;
+  }
   if (label === "Priority") {
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Priority"]')!.click());
     const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
       (item) =>
         item.querySelector(".truncate")?.textContent?.toLowerCase() === (value === "none" ? "no priority" : value)
     )!;
+    await act(async () => option.click());
+    return;
+  }
+  if (
+    (label === "Organisation" || label === "Link to Project") &&
+    document.body.querySelector(`[aria-label="${label}"]`)?.tagName === "BUTTON"
+  ) {
+    const trigger = document.body.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    await act(async () => trigger.click());
+    const popup = document.body.querySelector<HTMLElement>(
+      `[aria-label="${label === "Organisation" ? "Choose organisation" : "Choose project"}"]`
+    )!;
+    const text =
+      label === "Organisation"
+        ? value === "personal"
+          ? "Personal"
+          : "Team Space"
+        : value === "project"
+          ? "Marketing"
+          : value === "other"
+            ? "Other"
+            : "No project (Private to you)";
+    const option = Array.from(popup.querySelectorAll("button")).find((item) => item.textContent?.trim() === text)!;
     await act(async () => option.click());
     return;
   }
@@ -280,11 +333,11 @@ async function chooseDependency(direction = "Blocked by") {
   );
 }
 
-async function renderEdit() {
+async function renderEdit(slug = "team") {
   await act(() =>
     root.render(
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-        <EditTaskPanel slug="team" projectId="project" issueId="issue" onClose={state.close} />
+        <EditTaskPanel slug={slug} projectId="project" issueId="issue" onClose={state.close} />
       </SWRConfig>
     )
   );
@@ -292,11 +345,14 @@ async function renderEdit() {
 
 it("prefills the shared task form and discards edits on cancel", async () => {
   await renderEdit();
+  const taskName = host.querySelector<HTMLInputElement>('[aria-label="Task name"]')!;
+  expect(taskName.classList.contains("text-[28px]")).toBe(true);
+  expect(taskName.classList.contains("text-[#6B7E99]")).toBe(true);
   expect(host.textContent).toContain("Edit Task");
   expect(host.textContent).not.toContain("Start date");
   expect(host.textContent).toContain("Due date");
   expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Existing task");
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="Status"]')?.value).toBe("approved");
+  expect(host.querySelector('[aria-label="Status"]')?.textContent).toBe("Approved");
   expect(host.textContent).toContain("Previous dependency");
   expect(host.textContent).toContain("Waiting task");
   expect(host.textContent).toContain("brief.pdf");
@@ -319,6 +375,7 @@ it("prefills the shared task form and discards edits on cancel", async () => {
     "Dependencies",
   ]);
   expect(host.querySelector("[data-description]")?.getAttribute("data-description")).toContain("<strong>");
+  expect(host.querySelector("[data-description]")?.classList.contains("pl-0")).toBe(true);
   await change("Task name", "Unsaved change");
   await act(() => button("Cancel").click());
   expect(state.close).toHaveBeenCalledOnce();
@@ -342,7 +399,7 @@ it("updates the existing task and only saves changed fields and dependencies", a
   );
   await chooseDependency();
   await save();
-  expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { name: "Updated task" });
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", { name: "Updated task" });
   expect(state.removeRelation).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", {
     relation_type: "blocked_by",
     related_issue: "previous",
@@ -354,6 +411,22 @@ it("updates the existing task and only saves changed fields and dependencies", a
   expect(state.setField).not.toHaveBeenCalled();
   expect(state.issue).not.toHaveBeenCalled();
   expect(state.close).toHaveBeenCalledOnce();
+});
+
+it("updates a task in its source organisation rather than the current route", async () => {
+  await renderEdit("other");
+  await change("Task name", "Updated elsewhere");
+  await save();
+  expect(state.fetchIssue).toHaveBeenCalledWith("other", "project", "issue");
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("other", "project", "issue", { name: "Updated elsewhere" });
+});
+
+it("reports and retries a failure to load the task into the issue store", async () => {
+  state.fetchIssue.mockRejectedValueOnce(new Error("Unavailable"));
+  await renderEdit();
+  expect(host.textContent).toContain("Could not load the task.");
+  await act(async () => button("Retry").click());
+  await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')).not.toBeNull());
 });
 
 it("keeps both dependency directions in the edit draft and saves a new Blocking link only on submit", async () => {
@@ -385,20 +458,112 @@ it("saves Section changes when editing an existing task", async () => {
   await renderEdit();
   await change("Section", "");
   await save();
-  expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { section_id: null });
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", { section_id: null });
+});
+
+it("updates the existing task with its store context before creating a subtask", async () => {
+  state.update.mockImplementationOnce(function (this: { updateIssue?: unknown }) {
+    if (this?.updateIssue !== state.update) throw new Error("Missing issue store context");
+    return Promise.resolve();
+  });
+  await renderEdit();
+  await change("Task name", "Updated task");
+  await act(() => button("+ Add subtask").click());
+  await change("Subtask 1", "New subtask");
+  await save();
+
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", { name: "Updated task" });
+  expect(state.issue).toHaveBeenCalledWith(
+    "team",
+    "project",
+    expect.objectContaining({ name: "New subtask", parent_id: "issue" })
+  );
+  expect(state.close).toHaveBeenCalledOnce();
 });
 
 it("uses the shared priority menu when editing and saves the priority only on submit", async () => {
   await renderEdit();
+  expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("Low");
   await change("Priority", "high");
   expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("High");
   expect(state.update).not.toHaveBeenCalled();
   await save();
-  expect(state.update).toHaveBeenCalledExactlyOnceWith("project", "issue", { priority: "high" });
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", { priority: "high" });
+});
+
+it("shows and saves No Priority when clearing an existing priority", async () => {
+  await renderEdit();
+  await change("Priority", "none");
+  expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("No Priority");
+  await save();
+  expect(state.update).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", { priority: "none" });
+});
+
+it("uses the status menu in the edit form and saves a cleared project status", async () => {
+  await renderEdit();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Status"]')!.click());
+  expect(document.body.textContent).toContain("Set Status");
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const selected = options.find((option) => option.querySelector(".truncate")?.textContent === "Approved");
+  expect(selected?.getAttribute("aria-checked")).toBe("true");
+  await act(async () =>
+    options.find((option) => option.querySelector(".truncate")?.textContent === "No Status")!.click()
+  );
+  expect(host.querySelector('[aria-label="Status"]')?.textContent).toBe("No Status");
+  await save();
+  expect(state.setField).toHaveBeenCalledWith("team", "project", "issue", "status", null);
+});
+
+it("uses the status menu for personal tasks and saves the chosen status", async () => {
+  await render();
+  const status = host.querySelector<HTMLButtonElement>('[aria-label="Status"]')!;
+  expect(status.textContent).toBe("No Status");
+  expect(status.firstElementChild?.classList.contains("bg-[#E4E8EF]")).toBe(true);
+  expect(status.firstElementChild?.classList.contains("rounded-full")).toBe(true);
+  await change("Status", "at_risk");
+  expect(host.querySelector('[aria-label="Status"]')?.textContent).toBe("At Risk");
+  expect(status.firstElementChild?.classList.contains("bg-amber-100")).toBe(true);
+  await change("Task name", "Personal task");
+  await save();
+  expect(state.create).toHaveBeenCalledWith("team", expect.objectContaining({ status: "at_risk" }));
+});
+
+it("defaults project tasks to No Priority and allows clearing a selection", async () => {
+  await render();
+  await change("Link to Project", "project");
+  await change("Task name", "Project task");
+  const priority = host.querySelector<HTMLButtonElement>('[aria-label="Priority"]')!;
+  expect(priority.textContent).toBe("No Priority");
+  expect(priority.firstElementChild?.classList.contains("bg-[#E4E8EF]")).toBe(true);
+  expect(priority.firstElementChild?.classList.contains("rounded-md")).toBe(true);
+  expect(priority.classList.contains("w-fit")).toBe(true);
+  expect(priority.classList.contains("focus-visible:ring-1")).toBe(true);
+  await change("Priority", "low");
+  await change("Priority", "none");
+  expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("No Priority");
+  await save();
+  expect(state.issue).toHaveBeenCalledWith("team", "project", expect.objectContaining({ priority: "none" }));
 });
 
 it("matches the field list and keeps project-only actions disabled for private tasks", async () => {
   await render();
+  const dialog = host.querySelector('[role="dialog"]')!;
+  const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)!;
+  expect(title.textContent).toBe("New Task");
+  expect(title.closest(".sr-only")).not.toBeNull();
+  expect(host.querySelector('[aria-label="Close task panel"]')).not.toBeNull();
+  const taskName = host.querySelector<HTMLInputElement>('[aria-label="Task name"]')!;
+  expect(taskName.classList.contains("text-[28px]")).toBe(true);
+  expect(taskName.classList.contains("text-[#6B7E99]")).toBe(true);
+  for (const value of host.querySelectorAll("[data-task-detail-field-value]")) {
+    expect(value.parentElement?.firstElementChild?.classList.contains("text-[#6B7E99]")).toBe(true);
+    expect(value.classList.contains("min-h-7.5")).toBe(true);
+    expect(value.classList.contains("items-center")).toBe(true);
+  }
+  const due = host.querySelector<HTMLElement>('[aria-label="Due date"]')!;
+  expect(due.textContent).toContain("Set Due Date");
+  expect(due.querySelector("button")?.className).toContain("[&_.contents]:text-[#6B7E99]!");
+  expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("No Priority");
   for (const field of [
     "New Task",
     "Assigned to",
@@ -427,7 +592,7 @@ it("matches the field list and keeps project-only actions disabled for private t
   expect(state.create).toHaveBeenCalledWith("team", {
     name: "My task",
     description: "",
-    priority: "medium",
+    priority: "none",
     stage: "todo",
     start_date: null,
     target_date: null,
@@ -439,8 +604,68 @@ it("matches the field list and keeps project-only actions disabled for private t
   );
 });
 
+it("opens the organisation and searchable project pickers without losing the task draft", async () => {
+  await render();
+  const projectTrigger = host.querySelector<HTMLButtonElement>('[aria-label="Link to Project"]')!;
+  expect(projectTrigger.textContent).toBe("Select project");
+  expect(projectTrigger.hasAttribute("data-task-project-trigger")).toBe(true);
+  expect(projectTrigger.classList.contains("px-2")).toBe(true);
+  expect(projectTrigger.classList.contains("py-1")).toBe(true);
+  await change("Task name", "Keep this title");
+  const organisation = host.querySelector<HTMLButtonElement>('[aria-label="Organisation"]')!;
+  expect(organisation.classList.contains("bg-transparent")).toBe(true);
+  await act(async () => organisation.click());
+  const organisations = document.body.querySelector<HTMLElement>('[aria-label="Choose organisation"]')!;
+  expect(organisations.textContent).toContain("Personal");
+  expect(organisations.textContent).toContain("Team Space");
+  await act(async () =>
+    Array.from(organisations.querySelectorAll("button"))
+      .find((item) => item.textContent?.includes("Team Space"))!
+      .click()
+  );
+  expect(host.querySelector('[aria-label="Link to Project"]')?.textContent).toBe("Select project");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Link to Project"]')!.click());
+  const picker = document.body.querySelector<HTMLElement>('[aria-label="Choose project"]')!;
+  await change("Search projects", "other");
+  expect(picker.textContent).toContain("Other");
+  expect(picker.textContent).not.toContain("Marketing");
+  await act(async () =>
+    Array.from(picker.querySelectorAll("button"))
+      .find((item) => item.textContent?.includes("Other"))!
+      .click()
+  );
+  expect(host.querySelector('[aria-label="Link to Project"]')?.textContent).toContain("Other");
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Keep this title");
+  await change("Link to Project", "");
+  expect(host.querySelector('[aria-label="Link to Project"]')?.textContent).toBe("Select project");
+});
+
+it("shows assignee avatars and offers invitations only from the plus picker", async () => {
+  await render();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Choose a project to assign teammates"]')!.click()
+  );
+  expect(document.body.querySelector('[aria-label="Choose project"]')).not.toBeNull();
+  const picker = document.body.querySelector<HTMLElement>('[aria-label="Choose project"]')!;
+  await act(async () =>
+    Array.from(picker.querySelectorAll("button"))
+      .find((item) => item.textContent?.includes("Marketing"))!
+      .click()
+  );
+  expect(host.textContent).not.toContain("Invite by email");
+  await change("Assigned to", "teammate");
+  expect(host.querySelector('[aria-label="Alex Teammate"]')?.textContent).toBe("AT");
+  expect(host.querySelector('[aria-label="Edit assignees"]')).not.toBeNull();
+  await act(() => button("Open assignee dropdown").click());
+  expect(host.textContent).toContain("Invite by email");
+});
+
 it("shows the calendar schedule form with unavailable activity types and saves a personal task", async () => {
   await render({ target_date: "2026-10-30", priority: "none" }, true);
+  const dialog = host.querySelector('[role="dialog"]')!;
+  const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)!;
+  expect(title.textContent).toBe("Add Task");
+  expect(title.closest(".sr-only")).toBeNull();
   const tabs = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
   expect(Array.from(tabs, (tab) => tab.textContent?.trim())).toEqual(["PMS", "Appointment", "Other"]);
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
@@ -634,11 +859,23 @@ it("confirms editor access before queuing an email assignment and clears it when
   await render();
   await change("Task name", "Invite and assign");
   await change("Link to Project", "project");
+  await act(() => button("Open assignee dropdown").click());
   await act(() => button("Invite: new@example.com").click());
   expect(state.pickerClose).toHaveBeenCalledOnce();
-  expect(host.textContent).toContain("Editor access");
+  const inviteDialog = document.body.querySelector<HTMLElement>(
+    '[role="dialog"][aria-label="Invite and assign by email"]'
+  )!;
+  const assigneeField = host.querySelector('[aria-label="Edit assignees"]')!.closest("[data-task-detail-field-value]");
+  expect(assigneeField?.contains(inviteDialog)).toBe(false);
+  expect(inviteDialog.parentElement?.style.position).toBe("fixed");
+  expect(inviteDialog.querySelector(".w-72")).not.toBeNull();
+  expect(inviteDialog.textContent).toContain("Editor access");
   await change("Invite email", "New@Example.com");
-  await act(() => button("Invite on save").click());
+  await act(() =>
+    Array.from(inviteDialog.querySelectorAll("button"))
+      .find((item) => item.textContent === "Invite on save")!
+      .click()
+  );
   expect(state.issue).not.toHaveBeenCalled();
   expect(host.textContent).toContain("new@example.com");
   state.invite.mockResolvedValue({ added: [], invited: ["new@example.com"] });
@@ -668,6 +905,7 @@ it.each([true, false])("invites by email on an existing task (already a teammate
   const email = "new@example.com";
   state.invite.mockResolvedValue({ added: existing ? [email] : [], invited: existing ? [] : [email] });
   await renderInlineAssignee();
+  await act(() => button("Open assignee dropdown").click());
   await act(() => button("Invite: new@example.com").click());
   expect(document.body.querySelector<HTMLInputElement>('[aria-label="Invite email"]')?.value).toBe(email);
   expect(state.invite).not.toHaveBeenCalled();
@@ -718,9 +956,17 @@ it("does not offer inline invitations to read-only users or non-admins", async (
 it("queues invitations from the Edit Task form until the existing task is saved", async () => {
   state.invite.mockResolvedValue({ added: [], invited: ["new@example.com"] });
   await renderEdit();
+  await act(() => button("Open assignee dropdown").click());
   await act(() => button("Invite by email").click());
   await change("Invite email", "new@example.com");
-  await act(() => button("Invite on save").click());
+  const inviteDialog = document.body.querySelector<HTMLElement>(
+    '[role="dialog"][aria-label="Invite and assign by email"]'
+  )!;
+  await act(() =>
+    Array.from(inviteDialog.querySelectorAll("button"))
+      .find((item) => item.textContent === "Invite on save")!
+      .click()
+  );
   expect(state.invite).not.toHaveBeenCalled();
   await save();
   expect(state.invite).toHaveBeenCalledExactlyOnceWith(
@@ -820,6 +1066,28 @@ it("queues files before saving and allows removing them without uploading", asyn
   expect(state.upload).not.toHaveBeenCalled();
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove file brief.txt"]')?.click());
   expect(host.textContent).not.toContain("brief.txt");
+});
+
+it("rejects oversized attachments while allowing files at the configured limit", async () => {
+  state.fileSizeLimit = 1024 * 1024;
+  await render();
+  await change("Link to Project", "project");
+  await change("Task name", "Project task");
+  const allowed = new File([new Uint8Array(state.fileSizeLimit)], "allowed.png", { type: "image/png" });
+  const oversized = new File([new Uint8Array(state.fileSizeLimit + 1)], "large.png", { type: "image/png" });
+  const input = host.querySelector<HTMLInputElement>('[aria-label="Attach File"]')!;
+  await act(() => {
+    Object.defineProperty(input, "files", { configurable: true, value: [allowed, oversized] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "File not added. large.png exceeds the 1 MB file size limit."
+  );
+  expect(host.querySelector('[aria-label="Remove file allowed.png"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="Remove file large.png"]')).toBeNull();
+  expect(state.issue).not.toHaveBeenCalled();
+  await save();
+  expect(state.upload).toHaveBeenCalledExactlyOnceWith("team", "project", "issue", allowed);
 });
 
 it("rejects invalid implicit submissions before creating any task", async () => {

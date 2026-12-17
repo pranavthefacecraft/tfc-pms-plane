@@ -2,20 +2,12 @@ import { useState } from "react";
 import type { ComponentProps } from "react";
 import useSWR from "swr";
 import { Plus } from "lucide-react";
-import {
-  Menu,
-  MenuContent,
-  MenuGroup,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuTrigger,
-} from "@makeplane/propel/components/menu";
 import type { TIssuePriorities } from "@plane/types";
 import { DateSelect } from "@plane/blocks/property-select";
 import { getDate, renderFormattedDate, renderFormattedPayloadDate } from "@plane/utils";
 import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
 import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
+import { TaskStatusMenu } from "@/components/common/task-status-menu";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { customFields } from "@/components/projects/custom-fields/service";
 import { PRIORITY_LABELS, taskPriorityColors, taskStatusColors } from "@/components/projects/project-list.helpers";
@@ -161,50 +153,40 @@ export function TaskStatusCell({
   const selected = task.personal
     ? (task.personal.status ?? "")
     : (field?.options.find((option) => option.name === project?.status_name)?.id ?? "");
+  const fallback = isLoading ? (
+    <p role="status" className="px-3 py-2 text-12 text-secondary">
+      Loading statuses...
+    </p>
+  ) : error ? (
+    <div role="alert" className="px-3 py-2 text-12">
+      Could not load statuses.{" "}
+      <button type="button" className="underline" onClick={() => void mutate()}>
+        Retry
+      </button>
+    </div>
+  ) : !options.length ? (
+    <p className="px-3 py-2 text-12 text-secondary">No Status field is configured for this project.</p>
+  ) : undefined;
   return (
-    <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger
-        disabled={busy}
-        render={<button type="button" className={className} aria-label={`Set status for ${task.name}: ${name}`} />}
-      >
+    <TaskStatusMenu
+      open={open}
+      onOpenChange={setOpen}
+      value={selected}
+      options={options}
+      fallback={fallback}
+      onChange={(value) => {
+        if (task.personal) {
+          const option = PERSONAL_STATUSES.find((item) => item.id === value);
+          if (option) onPersonalChange(option.id);
+        } else if (field) {
+          onProjectChange(field.id, value || null);
+        }
+      }}
+      disabled={busy}
+    >
+      <button type="button" className={className} aria-label={`Set status for ${task.name}: ${name}`}>
         {name}
-      </MenuTrigger>
-      <MenuContent align="start">
-        <MenuGroup>
-          <MenuLabel>Set Status</MenuLabel>
-          {isLoading ? (
-            <p role="status" className="px-3 py-2 text-12 text-secondary">
-              Loading statuses...
-            </p>
-          ) : error ? (
-            <div role="alert" className="px-3 py-2 text-12">
-              Could not load statuses.{" "}
-              <button type="button" className="underline" onClick={() => void mutate()}>
-                Retry
-              </button>
-            </div>
-          ) : !options.length ? (
-            <p className="px-3 py-2 text-12 text-secondary">No Status field is configured for this project.</p>
-          ) : (
-            <MenuRadioGroup
-              value={selected}
-              onValueChange={(value) => {
-                if (value === selected) return;
-                if (task.personal) {
-                  const option = PERSONAL_STATUSES.find((item) => item.id === value);
-                  if (option) onPersonalChange(option.id);
-                } else if (field && options.some((option) => option.id === value)) {
-                  onProjectChange(field.id, value || null);
-                }
-              }}
-            >
-              {options.map((option) => (
-                <MenuRadioItem key={option.id} value={option.id} label={option.name} closeOnClick />
-              ))}
-            </MenuRadioGroup>
-          )}
-        </MenuGroup>
-      </MenuContent>
-    </Menu>
+      </button>
+    </TaskStatusMenu>
   );
 }

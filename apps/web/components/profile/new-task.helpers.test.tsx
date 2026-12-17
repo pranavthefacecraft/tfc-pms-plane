@@ -1,6 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { TNewTaskDraft, TTaskSaveProgress } from "./new-task.helpers";
-import { newTaskError, saveProjectTask, saveProjectTaskDetails, taskDescriptionHTML } from "./new-task.helpers";
+import {
+  newTaskError,
+  newTaskValidationError,
+  saveProjectTask,
+  saveProjectTaskDetails,
+  taskDescriptionHTML,
+} from "./new-task.helpers";
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
@@ -197,4 +203,10 @@ it("escapes description HTML rather than interpreting user input", () => {
 it("always provides an error message even when the API returns an empty body", () => {
   expect(newTaskError({})).toContain("Could not finish saving");
   expect(newTaskError({ name: ["This field is required."] })).toBe("name: This field is required.");
+});
+
+it("blocks saving if the configured file limit decreases after selection", () => {
+  const data = { ...draft(), files: [new File(["12345"], "large.txt")] };
+  expect(newTaskValidationError(data, true, true, 4)).toContain("large.txt exceeds");
+  expect(newTaskValidationError(data, true, true, 5)).toBe("");
 });

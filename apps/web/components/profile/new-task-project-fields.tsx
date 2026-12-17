@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { useEffect } from "react";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import useSWR from "swr";
 import type { IState } from "@plane/types";
 import { SidebarPropertyListItem } from "@/components/common/layout/sidebar/property-list-item";
 import { TaskDependencyPicker } from "@/components/common/task-dependency-picker";
 import { dependencyLabels } from "@/components/common/task-dependency-picker.helpers";
+import { TaskStatusMenu } from "@/components/common/task-status-menu";
+import { taskStatusColors } from "@/components/projects/project-list.helpers";
 import { SectionSelect } from "@/components/project-sections/section-select";
 import { TaskAssigneeSelect } from "./task-assignee-select";
 import { useProjectState } from "@/hooks/store/use-project-state";
@@ -17,7 +19,7 @@ import { taskValueClass } from "./new-task.helpers";
 export function TaskProperty({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="mb-4">
-      <SidebarPropertyListItem appearance="task-detail" label={label} childrenClassName="min-w-0">
+      <SidebarPropertyListItem appearance="task-detail" label={label} childrenClassName="min-h-7.5 min-w-0">
         {children}
       </SidebarPropertyListItem>
     </div>
@@ -36,14 +38,19 @@ export function PrivateProjectFields({
   return (
     <>
       <TaskProperty label="Assigned to">
-        {!workspaceSelected && <span className="text-13">You (private task)</span>}
         <button
           type="button"
           disabled={disabled}
-          className="block text-left text-12 text-[#135DDD]"
+          aria-label="Choose a project to assign teammates"
+          title={
+            workspaceSelected
+              ? "Choose a project to assign teammates"
+              : "Private task; choose a project to assign teammates"
+          }
+          className="grid size-6 place-items-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] text-[#135DDD] disabled:cursor-not-allowed disabled:opacity-50"
           onClick={onChooseProject}
         >
-          Choose a project to assign or invite teammates
+          <Plus aria-hidden="true" className="size-3" />
         </button>
       </TaskProperty>
     </>
@@ -78,6 +85,37 @@ function CustomChoice({
         </option>
       ))}
     </select>
+  );
+}
+
+export function TaskStatusSelect({
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  options: readonly { id: string; name: string }[];
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const name = options.find((option) => option.id === value)?.name ?? "No Status";
+  return (
+    <TaskStatusMenu value={value} options={options} disabled={disabled} onChange={onChange}>
+      <button
+        type="button"
+        aria-label="Status"
+        className="focus-visible:ring-accent-primary inline-flex w-fit rounded-full outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-70"
+      >
+        <span
+          className={`inline-flex min-h-7 items-center rounded-full px-2 text-14 font-medium ${
+            value ? taskStatusColors(name) : "bg-[#E4E8EF] text-[#3A4D66]"
+          }`}
+        >
+          {name}
+        </span>
+      </button>
+    </TaskStatusMenu>
   );
 }
 
@@ -269,11 +307,10 @@ function TaskStageStatus({
         )}
       </TaskProperty>
       <TaskProperty label="Status">
-        <CustomChoice
-          field={status}
+        <TaskStatusSelect
+          options={[{ id: "", name: "No Status" }, ...(status?.options ?? [])]}
           value={status ? (draft.fieldValues[status.id] ?? "") : ""}
-          placeholder="No status"
-          disabled={disabled}
+          disabled={disabled || !status}
           onChange={(value) => {
             if (status) onChange({ fieldValues: { ...draft.fieldValues, [status.id]: value } });
           }}

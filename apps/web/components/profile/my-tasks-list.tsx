@@ -1,10 +1,9 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Check, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { setToast } from "@plane/blocks/toast";
 import { customFields } from "@/components/projects/custom-fields/service";
-import { useIssueDetail } from "@/hooks/store/use-issue-detail";
-import { useUserPermissions, useUserProfile } from "@/hooks/store/user";
+import { useUserProfile } from "@/hooks/store/user";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { IssueService } from "@/services/issue/issue.service";
 import { personalTaskError, personalTaskService } from "@/services/personal-task.service";
@@ -13,7 +12,6 @@ import { MyTasksService } from "@/services/workspace-my-tasks.service";
 import { TASK_DATE_GROUPS, dateForTaskGroup, taskDateGroup } from "./my-tasks-board.helpers";
 import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
-import { PersonalTaskDialog } from "./personal-task-dialog";
 import { ProfileCreateTaskButton } from "./create-task-button";
 import { MySubtasks, MyTaskCounts, MyTaskExpand } from "./my-task-counts";
 import { dropEdge, setTaskDragPreview } from "./my-tasks-drag";
@@ -33,6 +31,7 @@ export function MyTasksList({
   toggle,
   refresh,
   onMove,
+  onOpen,
   manualOrder,
 }: {
   rows: TProfileTask[];
@@ -46,16 +45,13 @@ export function MyTasksList({
   toggle: (task: TProfileTask) => Promise<void>;
   refresh: (workspaceSlug: string) => Promise<void>;
   onMove: (task: TProfileTask, group: TTaskDateGroup) => Promise<boolean>;
+  onOpen: (task: TProfileTask) => void;
   manualOrder: boolean;
 }) {
-  const { peekIssue, setPeekIssue } = useIssueDetail();
   const { mutate } = useSWRConfig();
-  const { fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
   const { data: profile } = useUserProfile();
   const [collapsed, setCollapsed] = useState<Set<TTaskDateGroup>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [editing, setEditing] = useState<TProfileTask | null>(null);
-  const [opening, setOpening] = useState(false);
   const [updating, setUpdating] = useState<Set<string>>(new Set());
   const [ordering, setOrdering] = useState(false);
   const [dropTarget, setDropTarget] = useState<
@@ -78,41 +74,6 @@ export function MyTasksList({
   const pendingRef = useRef<Set<string> | null>(null);
   if (!pendingRef.current) pendingRef.current = new Set();
   const pending = pendingRef.current;
-  const openingRef = useRef(false);
-  const openedWorkspace = useRef<string | null>(null);
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
-  useEffect(() => {
-    if (!peekIssue && openedWorkspace.current) {
-      const slug = openedWorkspace.current;
-      openedWorkspace.current = null;
-      void refreshRef.current(slug);
-      void mutate((key) => Array.isArray(key) && key[0] === "my-task-subtasks" && key[1] === slug);
-    }
-  }, [peekIssue, mutate]);
-  const open = async (task: TProfileTask) => {
-    if (openingRef.current) return;
-    if (task.personal) {
-      if (peekIssue) setPeekIssue(undefined);
-      setEditing(task);
-      return;
-    }
-    setEditing(null);
-    openingRef.current = true;
-    setOpening(true);
-    try {
-      const slug = task.organization.slug;
-      await Promise.all([fetchUserWorkspaceInfo(slug, { background: true }), fetchUserProjectPermissions(slug)]);
-      openedWorkspace.current = slug;
-      setPeekIssue({ workspaceSlug: slug, projectId: task.project.project_id, issueId: task.project.id });
-    } catch (error) {
-      console.error("Could not load task permissions", error);
-      setToast({ type: "error", title: "Could not open task", message: "Please try again." });
-    } finally {
-      openingRef.current = false;
-      setOpening(false);
-    }
-  };
   const updateProperty = async (task: TProfileTask, save: () => Promise<unknown>) => {
     if (pending.has(task.key)) return;
     pending.add(task.key);
@@ -420,7 +381,7 @@ export function MyTasksList({
                           </button>
                           <button
                             type="button"
-                            onClick={() => void open(task)}
+                            onClick={() => onOpen(task)}
                             className="min-w-0 truncate text-left hover:underline"
                           >
                             {task.name}
@@ -547,7 +508,7 @@ export function MyTasksList({
                     {expanded.has(task.key) && Boolean(task.project?.subtask_count) && (
                       <MySubtasks
                         task={task}
-                        open={(child) => void open(child)}
+                        open={onOpen}
                         order={order ?? []}
                         draggable={canDrag(task)}
                         onDragStart={(childId, siblings) => {
@@ -642,21 +603,6 @@ export function MyTasksList({
           </div>
         )}
       </div>
-      {opening && (
-        <p role="status" className="py-3 text-12 text-secondary">
-          Opening task...
-        </p>
-      )}
-      {editing?.personal && (
-        <PersonalTaskDialog
-          key={editing.key}
-          workspaceSlug={editing.organization.slug}
-          task={editing.personal}
-          presentation="side-panel"
-          onClose={() => setEditing(null)}
-          onSaved={() => void refresh(editing.organization.slug)}
-        />
-      )}
     </>
   );
 }

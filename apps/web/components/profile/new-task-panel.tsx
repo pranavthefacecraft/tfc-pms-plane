@@ -1,11 +1,13 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { observer } from "mobx-react";
-import { ChevronDown, X } from "lucide-react";
+import { Popover as BasePopover } from "@base-ui/react/popover";
+import { Building2, ChevronDown, LayoutDashboard, LockKeyhole, Search, X } from "lucide-react";
 import { Dialog, DialogTitle } from "@makeplane/propel/components/dialog";
 import type { DialogImperativeActions } from "@makeplane/propel/components/dialog";
 import type { TIssue } from "@plane/types";
 import { Button } from "@makeplane/propel/components/button";
+import { Popover, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { setToast } from "@plane/blocks/toast";
 import { TaskFormContent } from "@/components/common/task-form-content";
 import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
@@ -15,15 +17,17 @@ import { PersonalTaskStageSelect } from "./personal-task-stage-select";
 import { PERSONAL_STATUSES } from "./my-tasks-properties.helpers";
 import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
+import { useFileSize } from "@/hooks/use-file-size";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import { personalTaskService } from "@/services/personal-task.service";
-import { NewTaskProjectFields, PrivateProjectFields, TaskProperty } from "./new-task-project-fields";
+import { NewTaskProjectFields, PrivateProjectFields, TaskProperty, TaskStatusSelect } from "./new-task-project-fields";
 import {
   newTaskError,
   newTaskHints,
   newTaskValidationError,
   saveProjectTask,
   taskFileKey,
+  taskFileSizeError,
   taskValueClass,
 } from "./new-task.helpers";
 import type { TCreateTaskIssue, TNewTaskDraft, TTaskSaveProgress } from "./new-task.helpers";
@@ -66,10 +70,11 @@ function useNewTaskForm({
 }: Props) {
   const { joinedProjectIds, getProjectById } = useProject();
   const { getWorkspaceBySlug } = useWorkspace();
+  const { maxFileSize } = useFileSize();
   const [draft, setDraft] = useState<TNewTaskDraft>(() => ({
     name: "",
     description: "",
-    priority: "medium",
+    priority: "none",
     start_date: null,
     target_date: null,
     projectId: "",
@@ -106,7 +111,7 @@ function useNewTaskForm({
   const validationError =
     organization === "workspace" && !draft.projectId
       ? "Choose a project for the workspace."
-      : newTaskValidationError(draft, personalAllowed, projectReady);
+      : newTaskValidationError(draft, personalAllowed, projectReady, maxFileSize);
   const save = async () => {
     if (pending.current) return;
     if (validationError) {
@@ -227,9 +232,13 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
               : "absolute top-5 right-5 z-10"
           }
         >
-          <DialogTitle render={<h2 className={schedule ? "text-20! font-semibold!" : "sr-only"}>{title}</h2>}>
-            {title}
-          </DialogTitle>
+          {schedule ? (
+            <DialogTitle>{title}</DialogTitle>
+          ) : (
+            <div className="sr-only">
+              <DialogTitle>{title}</DialogTitle>
+            </div>
+          )}
           <button
             type="button"
             aria-label="Close task panel"
@@ -329,6 +338,7 @@ function TaskFormFields({
   error: string;
 }) {
   const projectSelect = useRef<HTMLSelectElement>(null);
+  const projectTrigger = useRef<HTMLButtonElement>(null);
   const taskNameId = useId();
   const [advanced, setAdvanced] = useState(false);
   const dueDateField = (
@@ -338,7 +348,8 @@ function TaskFormFields({
         value={draft.target_date ?? ""}
         min={draft.start_date ?? undefined}
         disabled={disabled}
-        placeholder={schedule ? "Set Date" : undefined}
+        placeholder={schedule ? "Set Date" : "Set Due Date"}
+        className={schedule ? "" : "text-[#6B7E99]! [&_.contents]:text-[#6B7E99]!"}
         onChange={(target_date) => onChange({ target_date })}
       />
     </TaskProperty>
@@ -361,6 +372,7 @@ function TaskFormFields({
   const projectPicker = (
     <TaskProjectPicker
       selectRef={projectSelect}
+      triggerRef={projectTrigger}
       draft={draft}
       projects={projects}
       disabled={disabled}
@@ -368,6 +380,7 @@ function TaskFormFields({
       personalAllowed={personalAllowed}
       organization={organization}
       onChange={selectProject}
+      schedule={schedule}
     />
   );
   const priorityField = <TaskPriority draft={draft} disabled={disabled} onChange={onChange} />;
@@ -403,6 +416,7 @@ function TaskFormFields({
           hasProject={Boolean(draft.projectId)}
           clearProject={() => selectProject("")}
           onChange={onOrganizationChange}
+          schedule={schedule}
         />
         {!schedule && projectPicker}
         {draft.projectId ? (
@@ -425,7 +439,10 @@ function TaskFormFields({
             disabled={disabled}
             projectChangeDisabled={Boolean(personalLocked)}
             onChange={onChange}
-            onChooseProject={() => projectSelect.current?.focus()}
+            onChooseProject={() => {
+              if (schedule) projectSelect.current?.focus();
+              else projectTrigger.current?.click();
+            }}
             dueDateField={
               <>
                 {personalLocked && (
@@ -490,6 +507,7 @@ function TaskOrganization({
   hasProject,
   clearProject,
   onChange,
+  schedule,
 }: {
   value: "personal" | "workspace";
   workspaceName: string;
@@ -498,23 +516,68 @@ function TaskOrganization({
   hasProject: boolean;
   clearProject: () => void;
   onChange: (value: "personal" | "workspace") => void;
+  schedule: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const select = (next: "personal" | "workspace") => {
+    if (next === "personal" && hasProject) clearProject();
+    onChange(next);
+    setOpen(false);
+  };
   return (
     <TaskProperty label="Organisation">
-      <select
-        aria-label="Organisation"
-        className={taskValueClass}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          const value = event.target.value === "personal" ? "personal" : "workspace";
-          if (value === "personal" && hasProject) clearProject();
-          onChange(value);
-        }}
-      >
-        {personalAllowed && <option value="personal">Personal</option>}
-        <option value="workspace">{workspaceName}</option>
-      </select>
+      {schedule ? (
+        <select
+          aria-label="Organisation"
+          className={taskValueClass}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => select(event.target.value === "personal" ? "personal" : "workspace")}
+        >
+          {personalAllowed && <option value="personal">Personal</option>}
+          <option value="workspace">{workspaceName}</option>
+        </select>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            disabled={disabled}
+            render={
+              <button
+                type="button"
+                aria-label="Organisation"
+                className="rounded bg-transparent px-2 py-1 text-left text-13 text-primary disabled:cursor-not-allowed disabled:opacity-70"
+              />
+            }
+          >
+            {value === "personal" ? "Personal" : workspaceName}
+          </PopoverTrigger>
+          <BasePopover.Portal>
+            <BasePopover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={12} className="z-50">
+              <BasePopover.Popup
+                aria-label="Choose organisation"
+                className="w-60 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-subtle bg-surface-1 p-2 shadow-overlay-200 outline-none"
+              >
+                {personalAllowed && (
+                  <button
+                    type="button"
+                    onClick={() => select("personal")}
+                    className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-13 hover:bg-layer-1-hover"
+                  >
+                    <LockKeyhole aria-hidden="true" className="size-4 text-[#C45716]" /> Personal
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => select("workspace")}
+                  className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-13 hover:bg-layer-1-hover"
+                >
+                  <Building2 aria-hidden="true" className="size-4 text-[#9855FF]" /> {workspaceName}
+                </button>
+              </BasePopover.Popup>
+            </BasePopover.Positioner>
+          </BasePopover.Portal>
+        </Popover>
+      )}
     </TaskProperty>
   );
 }
@@ -569,7 +632,7 @@ function TaskNameInput({
         className={
           schedule
             ? "mb-3 rounded border border-subtle bg-transparent px-3 py-2 text-16 font-medium"
-            : "mb-4 w-full bg-transparent pr-10 text-20 font-semibold text-primary outline-none placeholder:text-[#6B7E99]"
+            : "mb-4 w-full bg-transparent pr-10 text-[28px] font-semibold text-[#6B7E99] outline-none placeholder:text-[#6B7E99]"
         }
         value={draft.name}
         disabled={disabled}
@@ -594,10 +657,14 @@ function TaskPriority({
         <button
           type="button"
           aria-label="Priority"
-          className={`inline-flex items-center gap-1 text-left ${taskValueClass}`}
+          className="focus-visible:ring-accent-primary inline-flex w-fit min-w-0 items-center gap-1 rounded bg-transparent text-left text-13 text-primary outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:text-placeholder"
         >
-          <span className={`rounded-md px-2 py-0.5 ${taskPriorityColors[draft.priority]}`}>
-            {PRIORITY_LABELS[draft.priority]}
+          <span
+            className={`inline-flex min-h-7 items-center rounded-md px-2 text-14 ${
+              draft.priority === "none" ? "bg-[#E4E8EF] text-[#3A4D66]" : taskPriorityColors[draft.priority]
+            }`}
+          >
+            {draft.priority === "none" ? "No Priority" : PRIORITY_LABELS[draft.priority]}
           </span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
         </button>
@@ -634,15 +701,15 @@ function TaskDetails({
     <>
       {edit?.descriptionEditor ? (
         <section aria-label="Description" className="my-3 min-h-24 rounded-md border border-subtle p-3 text-13">
-          <h3 className="mb-2 font-semibold">Description</h3>
+          <h3 className="mb-2 font-semibold text-[#6B7E99]">Description</h3>
           {edit.descriptionEditor(disabled)}
         </section>
       ) : (
         <label
           className={
             schedule
-              ? "my-3 flex flex-col gap-2 border-y border-subtle p-3 text-13 font-medium"
-              : "my-3 flex min-h-24 flex-col gap-2 rounded-md border border-subtle p-3 text-13 font-semibold"
+              ? "my-3 flex flex-col gap-2 border-y border-subtle p-3 text-13 font-medium text-[#6B7E99]"
+              : "my-3 flex min-h-24 flex-col gap-2 rounded-md border border-subtle p-3 text-13 font-semibold text-[#6B7E99]"
           }
         >
           Description
@@ -651,7 +718,7 @@ function TaskDetails({
             placeholder="Add a description..."
             rows={2}
             maxLength={20000}
-            className="font-normal resize-y bg-transparent outline-none"
+            className="font-normal resize-y bg-transparent text-primary outline-none"
             value={draft.description}
             disabled={disabled}
             onChange={(event) => onChange({ description: event.target.value })}
@@ -769,22 +836,15 @@ function PrivateTaskFields({
             />
           </TaskProperty>
           <TaskProperty label="Status">
-            <select
-              aria-label="Status"
-              className={taskValueClass}
+            <TaskStatusSelect
+              options={PERSONAL_STATUSES}
               value={draft.status ?? ""}
               disabled={disabled}
-              onChange={(event) => {
-                const status = PERSONAL_STATUSES.find((option) => option.id === event.target.value);
+              onChange={(value) => {
+                const status = PERSONAL_STATUSES.find((option) => option.id === value);
                 if (status) onChange({ status: status.id });
               }}
-            >
-              {PERSONAL_STATUSES.map((status) => (
-                <option key={status.id} value={status.id}>
-                  {status.name}
-                </option>
-              ))}
-            </select>
+            />
           </TaskProperty>
           {schedule && projectPicker}
           <TaskProperty label="Dependencies">
@@ -810,6 +870,8 @@ function TaskAttachments({
   existing?: { id: string; name: string }[];
 }) {
   const enabled = !disabled && Boolean(draft.projectId);
+  const { maxFileSize } = useFileSize();
+  const [fileError, setFileError] = useState("");
   const contents = (
     <>
       <label
@@ -823,8 +885,14 @@ function TaskAttachments({
           className="sr-only"
           disabled={!enabled}
           onChange={(event) => {
+            const selected = Array.from(event.target.files ?? []);
+            const oversized = selected.filter((file) => file.size > maxFileSize);
+            setFileError(oversized.map((file) => taskFileSizeError(file, maxFileSize)).join(" "));
             const files = new Map(
-              [...draft.files, ...Array.from(event.target.files ?? [])].map((file) => [taskFileKey(file), file])
+              [...draft.files, ...selected.filter((file) => file.size <= maxFileSize)].map((file) => [
+                taskFileKey(file),
+                file,
+              ])
             );
             onChange({ files: Array.from(files.values()) });
             event.target.value = "";
@@ -839,6 +907,11 @@ function TaskAttachments({
       {draft.files.map((file) => (
         <div key={taskFileKey(file)} className="flex gap-2 text-12">
           <span className="truncate">{file.name}</span>
+          {file.size > maxFileSize && (
+            <span role="alert" className="text-danger-primary">
+              {taskFileSizeError(file, maxFileSize)} Remove this file to save.
+            </span>
+          )}
           <button
             type="button"
             disabled={disabled}
@@ -849,12 +922,17 @@ function TaskAttachments({
           </button>
         </div>
       ))}
+      {fileError && (
+        <p role="alert" className="text-12 text-danger-primary">
+          File not added. {fileError}
+        </p>
+      )}
       {!draft.projectId && <p className="text-12 text-secondary">Choose a project to attach files.</p>}
     </>
   );
   return (
     <section aria-label="Attached Files" className="mt-4">
-      <h3 className="mb-2 text-13 font-semibold">Attached Files</h3>
+      <h3 className="mb-2 text-13 font-semibold text-[#6B7E99]">Attached Files</h3>
       {contents}
     </section>
   );
@@ -873,7 +951,7 @@ function TaskSubtasks({
 }) {
   return (
     <section aria-label="Subtasks" className="border-b border-subtle pb-4">
-      <h3 className="mb-3 text-13 font-semibold">Subtasks</h3>
+      <h3 className="mb-3 text-13 font-semibold text-[#6B7E99]">Subtasks</h3>
       {existing?.map(({ id, name }) => (
         <p key={id} className="mb-2 truncate text-13">
           {name}
@@ -920,6 +998,7 @@ function TaskSubtasks({
 
 function TaskProjectPicker({
   selectRef,
+  triggerRef,
   draft,
   projects,
   disabled,
@@ -927,8 +1006,10 @@ function TaskProjectPicker({
   personalAllowed,
   organization,
   onChange,
+  schedule,
 }: {
   selectRef: RefObject<HTMLSelectElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   draft: TNewTaskDraft;
   projects: ReturnType<typeof useNewTaskForm>["projects"];
   disabled: boolean;
@@ -936,7 +1017,11 @@ function TaskProjectPicker({
   personalAllowed: boolean;
   organization: "personal" | "workspace";
   onChange: (projectId: string) => void;
+  schedule: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const emptyLabel =
     organization === "workspace" && !draft.projectId
       ? "Select Project"
@@ -945,26 +1030,106 @@ function TaskProjectPicker({
         : draft.projectId
           ? ""
           : "Choose a project";
+  const selectedProject = projects.find((project) => project?.id === draft.projectId);
+  const filteredProjects = projects.filter((project) =>
+    project?.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  );
+  const select = (projectId: string) => {
+    onChange(projectId);
+    setOpen(false);
+    setQuery("");
+  };
   return (
     <TaskProperty label="Project">
-      <select
-        ref={selectRef}
-        aria-label="Link to Project"
-        className={taskValueClass}
-        value={draft.projectId}
-        disabled={disabled || locked}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {emptyLabel && <option value="">{emptyLabel}</option>}
-        {projects.map(
-          (project) =>
-            project && (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            )
-        )}
-      </select>
+      {schedule ? (
+        <select
+          ref={selectRef}
+          aria-label="Link to Project"
+          className={taskValueClass}
+          value={draft.projectId}
+          disabled={disabled || locked}
+          onChange={(event) => select(event.target.value)}
+        >
+          {emptyLabel && <option value="">{emptyLabel}</option>}
+          {projects.map(
+            (project) =>
+              project && (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              )
+          )}
+        </select>
+      ) : (
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) setQuery("");
+          }}
+        >
+          <PopoverTrigger
+            disabled={disabled || locked}
+            render={
+              <button
+                ref={triggerRef}
+                type="button"
+                aria-label="Link to Project"
+                data-task-project-trigger
+                className="rounded bg-[#EAF2FF] px-2 py-1 text-left text-13 text-primary disabled:cursor-not-allowed disabled:opacity-70"
+              />
+            }
+          >
+            {selectedProject?.name ?? (draft.projectId ? emptyLabel : "Select project")}
+          </PopoverTrigger>
+          <BasePopover.Portal>
+            <BasePopover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={12} className="z-50">
+              <BasePopover.Popup
+                aria-label="Choose project"
+                initialFocus={search}
+                className="w-60 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-subtle bg-surface-1 p-2 shadow-overlay-200 outline-none"
+              >
+                <label className="flex items-center gap-2 rounded border border-subtle px-2">
+                  <Search aria-hidden="true" className="size-4 shrink-0" />
+                  <input
+                    ref={search}
+                    aria-label="Search projects"
+                    placeholder="Search Projects"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    className="min-w-0 flex-1 bg-transparent py-2 text-13 outline-none"
+                  />
+                </label>
+                <div className="max-h-60 space-y-1 overflow-y-auto">
+                  {personalAllowed && !query.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => select("")}
+                      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-13 hover:bg-layer-1-hover"
+                    >
+                      <LockKeyhole aria-hidden="true" className="size-4 text-[#C45716]" /> No project (Private to you)
+                    </button>
+                  )}
+                  {filteredProjects.map(
+                    (project) =>
+                      project && (
+                        <button
+                          key={project.id}
+                          type="button"
+                          onClick={() => select(project.id)}
+                          className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-13 hover:bg-layer-1-hover"
+                        >
+                          <LayoutDashboard aria-hidden="true" className="size-4 text-[#9855FF]" /> {project.name}
+                        </button>
+                      )
+                  )}
+                  {!filteredProjects.length && <p className="px-2 py-2 text-13 text-secondary">No projects found.</p>}
+                </div>
+              </BasePopover.Popup>
+            </BasePopover.Positioner>
+          </BasePopover.Portal>
+        </Popover>
+      )}
       {draft.projectId && !locked && (
         <p className="text-11 text-secondary">Changing projects clears project-specific selections.</p>
       )}

@@ -38,6 +38,7 @@ vi.mock("@/hooks/store/user", () => ({
   useUserPermissions: () => ({ allowPermissions: () => state.authorized }),
 }));
 vi.mock("@/hooks/store/use-instance", () => ({ useInstance: () => ({ config: { is_smtp_configured: true } }) }));
+vi.mock("@/hooks/store/use-member", () => ({ useMember: () => ({ getUserDetails: () => undefined }) }));
 vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({ getWorkspaceBySlug: () => ({ name: "Workspace" }) }),
 }));
@@ -94,6 +95,7 @@ const task: TPersonalTask = {
 };
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 const cache = () => new Map();
 const render = (element: ReactNode) =>
   act(() =>
@@ -116,6 +118,7 @@ const submit = () =>
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   state.authorized = true;
   state.profileUser = "me";
   state.projects = ["project"];
@@ -132,6 +135,8 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+  else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 
 it("creates a task without project data and closes only after saving", async () => {
@@ -193,6 +198,14 @@ it("loads and updates a personal task stage in the editor", async () => {
 });
 
 it("uses the shared task panel to edit personal status without changing its project", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   await render(
     <PersonalTaskDialog
       workspaceSlug="workspace"
@@ -202,11 +215,18 @@ it("uses the shared task panel to edit personal status without changing its proj
     />
   );
   expect(host.querySelector('[data-presentation="side-panel"]')).not.toBeNull();
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="Organisation"]')?.disabled).toBe(true);
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="Link to Project"]')?.disabled).toBe(true);
-  const status = host.querySelector<HTMLSelectElement>('[aria-label="Status"]')!;
-  expect(status.value).toBe("at_risk");
-  await change(status, "on_track");
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Organisation"]')?.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[aria-label="Link to Project"]')?.disabled).toBe(true);
+  const status = host.querySelector<HTMLButtonElement>('[aria-label="Status"]')!;
+  expect(status.textContent).toBe("At Risk");
+  await act(async () => status.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const selected = options.find((option) => option.querySelector(".truncate")?.textContent === "At Risk");
+  expect(selected?.getAttribute("aria-checked")).toBe("true");
+  await act(async () =>
+    options.find((option) => option.querySelector(".truncate")?.textContent === "On Track")!.click()
+  );
   await submit();
   expect(state.update).toHaveBeenCalledWith("workspace", "task", expect.objectContaining({ status: "on_track" }));
 });

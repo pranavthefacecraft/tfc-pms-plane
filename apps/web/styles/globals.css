@@ -13,7 +13,7 @@ nav.inset-e-0 {
   inset-inline-end: 0;
 }
 
-[data-task-detail-field-value] :is(button, a) {
+[data-task-detail-field-value] :is(button, a):not([data-task-project-trigger]) {
   padding: 0;
 }
 

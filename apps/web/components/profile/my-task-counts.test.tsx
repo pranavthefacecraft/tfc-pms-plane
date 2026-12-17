@@ -105,6 +105,7 @@ it("places the accessible chevron before completion, reserving its space for tas
         toggle={vi.fn()}
         refresh={vi.fn()}
         onMove={vi.fn()}
+        onOpen={vi.fn()}
         manualOrder
       />
     )

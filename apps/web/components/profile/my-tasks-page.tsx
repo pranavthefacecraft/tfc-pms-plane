@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import { useSearchParams } from "react-router";
+import { useSWRConfig } from "swr";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { setToast } from "@plane/blocks/toast";
 import { useUser, useUserPermissions } from "@/hooks/store/user";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useCurrentTime } from "@/hooks/use-current-time";
 import { useMyProfileTasks } from "@/hooks/use-my-profile";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
 import { IssuePeekOverview } from "@/components/issues/peek-overview";
+import { EditTaskPanel } from "@/components/issues/issue-modal/edit-task-panel";
 import { PageHead } from "@/components/core/page-title";
 import { TaskSearch } from "@/components/common/task-search";
 import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
@@ -40,6 +43,8 @@ function useMyTasks(workspaceSlug: string) {
   const searchedPersonalTask = searchParams.get("personal_task");
   const { data: user } = useUser();
   const { allowPermissions, fetchUserWorkspaceInfo, fetchUserProjectPermissions } = useUserPermissions();
+  const { fetchProjectDetails } = useProject();
+  const { mutate } = useSWRConfig();
   const { workspaces } = useWorkspace();
   const organizations = orderedOrganizations(workspaces);
   const allTasks = useMyProfileTasks(organizations, user?.id);
@@ -53,6 +58,7 @@ function useMyTasks(workspaceSlug: string) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [editing, setEditing] = useState<TProfileTask | null>(null);
+  const [openingTask, setOpeningTask] = useState(false);
   useEffect(() => {
     if (!searchedPersonalTask || !allTasks.data) return;
     const task = allTasks.data.find(
@@ -86,9 +92,12 @@ function useMyTasks(workspaceSlug: string) {
     if (!peekIssue && openedWorkspace.current) {
       const slug = openedWorkspace.current;
       openedWorkspace.current = null;
-      void refreshRef.current(slug);
+      void Promise.all([
+        refreshRef.current(slug),
+        mutate((key) => Array.isArray(key) && key[0] === "my-task-subtasks" && key[1] === slug),
+      ]).catch((error: unknown) => console.error("Could not refresh task data", error));
     }
-  }, [peekIssue]);
+  }, [peekIssue, mutate]);
   const rows = allTasks.data ?? [];
   const today = zonedDateKey(currentTime, user?.user_timezone);
   const scoped = rows.filter((row) => matchesTaskFilters(row, filters, today, user?.id));
@@ -141,17 +150,38 @@ function useMyTasks(workspaceSlug: string) {
       return;
     }
     opening.current = true;
+    setOpeningTask(true);
     try {
       const slug = row.organization.slug;
-      await Promise.all([fetchUserWorkspaceInfo(slug, { background: true }), fetchUserProjectPermissions(slug)]);
-      openedWorkspace.current = slug;
-      setPeekIssue({ workspaceSlug: slug, projectId: row.project.project_id, issueId: row.project.id });
+      await Promise.all([
+        fetchUserWorkspaceInfo(slug, { background: true }),
+        fetchUserProjectPermissions(slug),
+        ...(canMove(row) ? [fetchProjectDetails(slug, row.project.project_id)] : []),
+      ]);
+      if (canMove(row)) {
+        if (peekIssue) setPeekIssue(undefined);
+        setEditing(row);
+      } else {
+        setEditing(null);
+        openedWorkspace.current = slug;
+        setPeekIssue({ workspaceSlug: slug, projectId: row.project.project_id, issueId: row.project.id });
+      }
     } catch (error) {
       console.error("Could not load task permissions", error);
       setToast({ type: "error", title: "Could not open task", message: "Please try again." });
     } finally {
       opening.current = false;
+      setOpeningTask(false);
     }
+  };
+  const closeEditing = () => {
+    if (!editing) return;
+    const slug = editing.organization.slug;
+    setEditing(null);
+    void Promise.all([
+      allTasks.refresh(slug),
+      mutate((key) => Array.isArray(key) && key[0] === "my-task-subtasks" && key[1] === slug),
+    ]).catch((error: unknown) => console.error("Could not refresh task data", error));
   };
   const reschedule = (row: TProfileTask, dates: TTimelineDates) =>
     runUpdate(row, "Task rescheduled", async () => {
@@ -169,7 +199,8 @@ function useMyTasks(workspaceSlug: string) {
     filters,
     setFilters,
     editing,
-    setEditing,
+    closeEditing,
+    openingTask,
     busy,
     scoped,
     visible,
@@ -346,7 +377,8 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
     filters,
     setFilters,
     editing,
-    setEditing,
+    closeEditing,
+    openingTask,
     busy,
     scoped,
     visible,
@@ -438,6 +470,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
               toggle={allTasks.toggle}
               refresh={allTasks.refresh}
               onMove={move}
+              onOpen={(row) => void open(row)}
               manualOrder={sort === "default"}
             />
           ) : (
@@ -463,15 +496,28 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
           )}
         </div>
         <IssuePeekOverview />
+        {openingTask && (
+          <p role="status" className="py-3 text-12 text-secondary">
+            Opening task...
+          </p>
+        )}
+        {editing?.project && (
+          <EditTaskPanel
+            key={editing.key}
+            slug={editing.organization.slug}
+            projectId={editing.project.project_id}
+            issueId={editing.project.id}
+            onClose={closeEditing}
+          />
+        )}
         {editing?.personal && (
           <PersonalTaskDialog
+            key={editing.key}
             workspaceSlug={editing.organization.slug}
             task={editing.personal}
-            onClose={() => setEditing(null)}
-            onSaved={async () => {
-              setEditing(null);
-              await allTasks.refresh(editing.organization.slug);
-            }}
+            presentation="side-panel"
+            onClose={closeEditing}
+            onSaved={() => {}}
           />
         )}
       </main>

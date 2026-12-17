@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 import { observer } from "mobx-react";
-import { Mail, X } from "lucide-react";
+import { Mail, Plus, X } from "lucide-react";
 import { Button } from "@makeplane/propel/components/button";
 import { Popover, PopoverContent } from "@makeplane/propel/components/popover";
 import { checkEmailValidity } from "@plane/utils";
 import { useSelectContext } from "@plane/blocks/select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import type { MemberSelectWebProps } from "@/components/dropdowns/member/member-select";
+import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
 import { useUserPermissions } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
 import type { TNewTaskDraft } from "./new-task.helpers";
@@ -24,17 +25,23 @@ export function TaskAssigneeSelect({
 }) {
   const emails = draft.inviteEmails ?? [];
   return (
-    <TaskAssigneePicker
-      slug={slug}
-      projectId={draft.projectId}
-      value={draft.assignees}
-      onChange={(assignees) => onChange({ assignees })}
-      disabled={disabled}
-      queue={{
-        emails,
-        onChange: (inviteEmails) => onChange({ inviteEmails }),
-      }}
-    />
+    <div className="flex items-start gap-1">
+      <CollaboratorAvatars ids={draft.assignees} />
+      <TaskAssigneePicker
+        slug={slug}
+        projectId={draft.projectId}
+        value={draft.assignees}
+        onChange={(assignees) => onChange({ assignees })}
+        disabled={disabled}
+        placeholder="Edit assignees"
+        triggerIcon={<Plus aria-hidden="true" className="size-3" />}
+        triggerClassName="size-6 rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] p-0 text-[#135DDD] hover:bg-[#DCEAFF]"
+        queue={{
+          emails,
+          onChange: (inviteEmails) => onChange({ inviteEmails }),
+        }}
+      />
+    </div>
   );
 }
 
@@ -146,6 +153,7 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
     <div className={props.compact ? "w-fit max-w-full space-y-2" : "space-y-2"}>
       <div ref={assigneeAnchor}>
         <MemberSelect
+          workspaceSlug={slug}
           projectId={projectId}
           value={props.value}
           onChange={props.onChange}
@@ -159,7 +167,7 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
           tooltip={props.tooltipHeading ? { heading: props.tooltipHeading } : undefined}
           disabled={disabled || busy}
           footer={
-            !queue && canInvite && !disabled && !busy ? (
+            canInvite && !disabled && !busy ? (
               <div className="border-t border-subtle-1">
                 <InviteDropdownAction onInvite={openInvite} />
               </div>
@@ -174,17 +182,6 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
           }
         />
       </div>
-      {canInvite && queue && (
-        <button
-          type="button"
-          disabled={disabled || busy}
-          className="flex items-center gap-2 text-12 text-[#135DDD] disabled:text-placeholder"
-          onClick={() => openInvite()}
-        >
-          <Mail className="size-3.5" />
-          Invite by email
-        </button>
-      )}
       {queue?.emails.map((address) => (
         <div key={address} className="flex items-center gap-2 text-12">
           <span>{address} · Invite on save</span>
@@ -199,74 +196,64 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
           </button>
         </div>
       ))}
-      {queue && inviting && canInvite && (
-        <div className="space-y-2 rounded border border-subtle-1 p-3">
-          <label className="flex flex-col gap-1 text-12">
-            Invite and assign by email
-            {emailField}
-          </label>
-          <p className="text-12 text-secondary">
-            Saving sends a workspace and project invitation with Editor access. This task will be assigned after they
-            accept.
-          </p>
-          {inviteAlerts}
-          <div className="flex gap-2">
-            {sendButton}
-            <Button
-              type="button"
-              size="md"
-              stretch="auto"
-              variant="secondary"
-              label="Cancel invitation"
-              disabled={busy}
-              onClick={closeInvite}
-            />
-          </div>
-        </div>
-      )}
-      {!queue && (
-        <Popover
-          open={inviting && canInvite && !disabled}
-          onOpenChange={(open) => {
-            if (!open && !busy) closeInvite();
+      <Popover
+        open={inviting && canInvite && !disabled}
+        onOpenChange={(open) => {
+          if (!open && !busy) closeInvite();
+        }}
+      >
+        <PopoverContent
+          anchor={assigneeAnchor}
+          positionMethod="fixed"
+          collisionPadding={12}
+          initialFocus={inviteInput}
+          aria-label="Invite and assign by email"
+          data-prevent-outside-click
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            if (!busy) closeInvite();
           }}
         >
-          <PopoverContent
-            anchor={assigneeAnchor}
-            positionMethod="fixed"
-            collisionPadding={12}
-            initialFocus={inviteInput}
-            aria-label="Invite and assign by email"
-            data-prevent-outside-click
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              if (!busy) closeInvite();
-            }}
-          >
-            <div className="w-[22rem] max-w-[calc(100vw-3rem)] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-13 font-medium">Invite</span>
-                <button
-                  type="button"
-                  aria-label="Cancel invitation"
-                  disabled={busy}
-                  className="rounded p-1 text-secondary hover:bg-layer-1-hover disabled:opacity-50"
-                  onClick={closeInvite}
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {emailField}
-                {sendButton}
-              </div>
-              <p className="text-12 text-secondary">Includes Editor access to this project.</p>
-              {inviteAlerts}
+          <div className={`${queue ? "w-72" : "w-[22rem]"} max-w-[calc(100vw-3rem)] space-y-2`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-13 font-medium">Invite</span>
+              <button
+                type="button"
+                aria-label="Cancel invitation"
+                disabled={busy}
+                className="rounded p-1 text-secondary hover:bg-layer-1-hover disabled:opacity-50"
+                onClick={closeInvite}
+              >
+                <X className="size-4" />
+              </button>
             </div>
-          </PopoverContent>
-        </Popover>
-      )}
+            {queue ? (
+              <>
+                <label className="flex flex-col gap-1 text-12">
+                  Invite and assign by email
+                  {emailField}
+                </label>
+                <p className="text-12 text-secondary">
+                  Saving sends a workspace and project invitation with Editor access. This task will be assigned after
+                  they accept.
+                </p>
+                {inviteAlerts}
+                {sendButton}
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {emailField}
+                  {sendButton}
+                </div>
+                <p className="text-12 text-secondary">Includes Editor access to this project.</p>
+                {inviteAlerts}
+              </>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 });

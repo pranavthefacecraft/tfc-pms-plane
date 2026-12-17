@@ -11,6 +11,7 @@ export function TaskDateField({
   disabled,
   onChange,
   placeholder = "Choose date",
+  className = "",
 }: {
   label: string;
   value: string | null;
@@ -19,6 +20,7 @@ export function TaskDateField({
   disabled: boolean;
   onChange: (value: string | null) => void;
   placeholder?: string;
+  className?: string;
 }) {
   const { data: profile } = useUserProfile();
   return (
@@ -36,7 +38,7 @@ export function TaskDateField({
         weekStartsOn={profile?.start_of_the_week}
         clearable
         clearLabel={`Clear ${label.toLowerCase()}`}
-        className="gap-2 px-0"
+        className={`gap-2 px-0 ${className}`}
       />
     </div>
   );

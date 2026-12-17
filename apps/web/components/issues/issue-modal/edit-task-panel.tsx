@@ -14,8 +14,8 @@ import type { TNewTaskDraft } from "@/components/profile/new-task.helpers";
 import { customFields } from "@/components/projects/custom-fields/service";
 import { useEditorAsset } from "@/hooks/store/use-editor-asset";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useIssues } from "@/hooks/store/use-issues";
 import { useWorkspace } from "@/hooks/store/use-workspace";
-import { useIssuesActions } from "@/hooks/use-issues-actions";
 import { FileService } from "@/services/file.service";
 import { IssueService } from "@/services/issue/issue.service";
 import { IssueAttachmentService } from "@/services/issue/issue_attachment.service";
@@ -32,9 +32,14 @@ function refreshTaskData(promise: Promise<unknown>) {
   void promise.catch((error: unknown) => console.error("Could not refresh task data after saving", error));
 }
 
-async function loadTask(slug: string, projectId: string, issueId: string) {
+async function loadTask(
+  slug: string,
+  projectId: string,
+  issueId: string,
+  fetchIssue: (slug: string, projectId: string, issueId: string) => Promise<TIssue>
+) {
   const [issue, values, related, attached, children] = await Promise.all([
-    issues.retrieve(slug, projectId, issueId),
+    fetchIssue(slug, projectId, issueId),
     customFields.values(slug, projectId, issueId),
     relations.listIssueRelations(slug, projectId, issueId),
     attachments.getIssueAttachments(slug, projectId, issueId),
@@ -73,7 +78,10 @@ type Props = {
 
 export function EditTaskPanel(props: Props) {
   const { slug, projectId, issueId, onClose } = props;
-  const task = useSWR(["edit-task", slug, projectId, issueId], () => loadTask(slug, projectId, issueId), {
+  const {
+    issue: { fetchIssue },
+  } = useIssueDetail();
+  const task = useSWR(["edit-task", slug, projectId, issueId], () => loadTask(slug, projectId, issueId, fetchIssue), {
     dedupingInterval: 0,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -115,7 +123,7 @@ function EditTaskForm({
   const [initial] = useState(() => task);
   const { defaults } = initial;
   const { mutate } = useSWRConfig();
-  const { updateIssue } = useIssuesActions(EIssuesStoreType.PROJECT);
+  const { issues: projectIssues } = useIssues(EIssuesStoreType.PROJECT);
   const { fetchRelations, fetchAttachments, fetchSubIssues, fetchActivities, fetchComments } = useIssueDetail();
   const { getWorkspaceBySlug } = useWorkspace();
   const { uploadEditorAsset, duplicateEditorAsset } = useEditorAsset();
@@ -180,7 +188,7 @@ function EditTaskForm({
             initialValue={originalHTML}
             editable={!disabled}
             placeholder="Add a description..."
-            containerClassName="min-h-24"
+            containerClassName="min-h-24 pl-0"
             workspaceId={getWorkspaceBySlug(slug)?.id ?? ""}
             workspaceSlug={slug}
             projectId={projectId}
@@ -230,8 +238,7 @@ function EditTaskForm({
                 : {}),
             };
             if (Object.keys(payload).length) {
-              if (!updateIssue) throw { task: "This task cannot be updated here." };
-              await updateIssue(projectId, issueId, payload);
+              await projectIssues.updateIssue(slug, projectId, issueId, payload);
             }
             progress.completed.add("issue-update");
           }
