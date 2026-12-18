@@ -52,6 +52,10 @@ export function PersonalTaskDialog(props: Props) {
           attachments: [],
           subtasks: [],
           errorMessage: personalTaskError,
+          setCompletion: async ({ completed }) => {
+            const saved = await personalTaskService.update(props.workspaceSlug, task.id, { is_completed: completed });
+            props.onSaved(saved);
+          },
           save: async (draft) => {
             const saved = await personalTaskService.update(props.workspaceSlug, task.id, {
               name: draft.name.trim(),

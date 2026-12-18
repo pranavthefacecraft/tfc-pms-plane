@@ -452,10 +452,23 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
                 }))}
               />
               {(layout === "list" || layout === "board") && <TaskSortMenu value={sort} onChange={setSort} />}
-              <TaskSearch query={query} setQuery={setQuery} className="bg-white dark:bg-surface-1" />
+              <TaskSearch
+                query={query}
+                setQuery={setQuery}
+                placeholder="Search Task Name"
+                className="bg-white dark:bg-surface-1"
+              />
             </div>
           </div>
-          {allTasks.error || allTasks.isLoading || !allTasks.data || !user ? (
+          {allTasks.error && allTasks.data && (
+            <div role="alert" className="py-2 text-13">
+              Could not refresh your tasks. Showing previously loaded data.{" "}
+              <button type="button" className="text-[#135DDD] underline" onClick={() => void allTasks.mutate()}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!allTasks.data || !user ? (
             <TaskLoadState failed={!!allTasks.error} onRetry={() => void allTasks.mutate()} />
           ) : layout === "list" ? (
             <MyTasksList
@@ -517,7 +530,11 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
             task={editing.personal}
             presentation="side-panel"
             onClose={closeEditing}
-            onSaved={() => {}}
+            onSaved={() =>
+              void allTasks
+                .refresh(editing.organization.slug)
+                .catch((error: unknown) => console.error("Could not refresh task data", error))
+            }
           />
         )}
       </main>

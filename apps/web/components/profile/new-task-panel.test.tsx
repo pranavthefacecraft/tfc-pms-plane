@@ -27,9 +27,12 @@ const state = vi.hoisted(() => ({
   removeRelation: vi.fn(),
   refresh: vi.fn(),
   fetchIssue: vi.fn(),
+  subIssues: vi.fn(),
   fetchMembers: vi.fn(),
   search: vi.fn(),
   role: 20,
+  memberIds: ["teammate"] as string[] | null,
+  memberDetailsAvailable: true,
   fileSizeLimit: 5 * 1024 * 1024,
 }));
 vi.mock("@/hooks/store/use-issues", () => ({ useIssues: () => ({ issues: { updateIssue: state.update } }) }));
@@ -45,8 +48,17 @@ vi.mock("@/hooks/store/use-issue-detail", () => ({
 }));
 vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({
-    getUserDetails: () => ({ display_name: "Alex Teammate" }),
-    project: { fetchProjectMembers: state.fetchMembers },
+    getUserDetails: () =>
+      state.memberDetailsAvailable
+        ? {
+            display_name: "Alex Teammate",
+            first_name: "Alex",
+            last_name: "Teammate",
+            email: "alex@example.com",
+          }
+        : undefined,
+    project: { fetchProjectMembers: state.fetchMembers, getProjectMemberIds: () => state.memberIds },
+    workspace: { isUserSuspended: () => false },
   }),
 }));
 vi.mock("@/components/issues/issue-detail/relation-select", () => ({ IssueRelationSelect: () => null }));
@@ -115,7 +127,7 @@ vi.mock("@/services/issue/issue.service", () => ({
   IssueService: class {
     createIssue = state.issue;
     retrieve = state.retrieve;
-    subIssues = async () => ({ sub_issues: [{ id: "child", name: "Existing subtask" }] });
+    subIssues = state.subIssues;
   },
 }));
 vi.mock("@/services/issue/issue_attachment.service", () => ({
@@ -194,6 +206,8 @@ const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 
 beforeEach(() => {
   vi.resetAllMocks();
   state.role = 20;
+  state.memberIds = ["teammate"];
+  state.memberDetailsAvailable = true;
   state.fileSizeLimit = 5 * 1024 * 1024;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
@@ -227,9 +241,17 @@ beforeEach(() => {
     state_id: "todo",
   });
   state.fetchIssue.mockImplementation((...args: unknown[]) => state.retrieve(...args));
+  state.subIssues.mockResolvedValue({
+    sub_issues: [
+      { id: "child", name: "Existing subtask" },
+      { id: "completed-child", name: "Completed subtask" },
+    ],
+    state_distribution: { completed: ["completed-child"] },
+  });
   state.states.mockResolvedValue([
-    { id: "todo", name: "To do" },
-    { id: "doing", name: "In progress" },
+    { id: "todo", name: "To do", group: "unstarted", default: true },
+    { id: "doing", name: "In progress", group: "started", default: false },
+    { id: "done", name: "Done", group: "completed", default: false },
   ]);
   state.fields.mockResolvedValue([
     { id: "status", name: "Status", field_type: "single_select", options: [{ id: "approved", name: "Approved" }] },
@@ -262,6 +284,15 @@ async function render(defaults?: Partial<TNewTaskDraft>, schedule = false) {
   );
 }
 async function change(label: string, value: string) {
+  if (label === "Assigned to") {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+    await change("Search names or emails", "Alex");
+    const picker = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+    const checkbox = picker.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')!;
+    if (checkbox.checked !== (value === "teammate")) await act(async () => checkbox.click());
+    await act(async () => [...picker.querySelectorAll("button")].find((item) => item.textContent === "Apply")!.click());
+    return;
+  }
   if (label === "Status") {
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Status"]')!.click());
     const name =
@@ -481,6 +512,108 @@ it("updates the existing task with its store context before creating a subtask",
   expect(state.close).toHaveBeenCalledOnce();
 });
 
+it("immediately completes and reopens an existing project task without losing unsaved edits", async () => {
+  await renderEdit();
+  await change("Task name", "Unsaved title");
+  expect(host.querySelector('[aria-label="1 of 2 subtasks complete"]')?.textContent).toBe("1/2");
+  await act(async () => button("Mark as Complete").click());
+  expect(state.update).toHaveBeenLastCalledWith("team", "project", "issue", { state_id: "done" });
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Unsaved title");
+  expect(state.close).not.toHaveBeenCalled();
+  expect(button("Completed").className).toContain("text-[#009E79]");
+  expect(button("Completed").getAttribute("aria-label")).toBe("Completed, mark as incomplete");
+  expect(host.querySelector('[aria-label="1 of 2 subtasks complete"]')?.textContent).toBe("1/2");
+  await act(async () => button("Completed").click());
+  expect(state.update).toHaveBeenLastCalledWith("team", "project", "issue", { state_id: "todo" });
+  await save();
+  expect(state.update).toHaveBeenLastCalledWith("team", "project", "issue", { name: "Unsaved title" });
+});
+
+it("does not undo an immediately saved completion when saving other project changes", async () => {
+  await renderEdit();
+  await change("Task name", "Unsaved title");
+  await act(async () => button("Mark as Complete").click());
+  await save();
+  expect(state.update).toHaveBeenCalledTimes(2);
+  expect(state.update).toHaveBeenLastCalledWith("team", "project", "issue", { name: "Unsaved title" });
+});
+
+it("saves a later stage change after immediately completing a project task", async () => {
+  await renderEdit();
+  await act(async () => button("Mark as Complete").click());
+  await change("Stage", "doing");
+  await save();
+  expect(state.update).toHaveBeenLastCalledWith("team", "project", "issue", { state_id: "doing" });
+});
+
+it("disables project completion when no completed state is configured", async () => {
+  state.states.mockResolvedValue([{ id: "todo", name: "To do", group: "unstarted", default: true }]);
+  await renderEdit();
+  expect(button("Mark as Complete").disabled).toBe(true);
+  expect(state.update).not.toHaveBeenCalled();
+});
+
+it("retains the project draft if an immediate completion update fails", async () => {
+  state.update.mockRejectedValueOnce(new Error("offline"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  await renderEdit();
+  await change("Task name", "Unsaved title");
+  await act(async () => button("Mark as Complete").click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not finish saving");
+  expect(button("Mark as Complete")).toBeDefined();
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Task name"]')?.value).toBe("Unsaved title");
+  await act(async () => button("Mark as Complete").click());
+  expect(button("Completed")).toBeDefined();
+  log.mockRestore();
+});
+
+it("shows the number of completed subtasks independently of the parent task", async () => {
+  state.subIssues.mockResolvedValueOnce({
+    sub_issues: [
+      { id: "a", name: "First" },
+      { id: "b", name: "Second" },
+      { id: "c", name: "Third" },
+    ],
+    state_distribution: { completed: ["a", "b", "c"] },
+  });
+  await renderEdit();
+  expect(button("Mark as Complete")).toBeDefined();
+  expect(host.querySelector('[aria-label="3 of 3 subtasks complete"]')?.textContent).toBe("3/3");
+  await act(async () => button("Mark as Complete").click());
+  expect(host.querySelector('[aria-label="3 of 3 subtasks complete"]')?.textContent).toBe("3/3");
+});
+
+it("creates a new completed project task and counts its new subtasks", async () => {
+  await render();
+  await change("Task name", "Completed task");
+  await change("Link to Project", "project");
+  await act(async () => button("Mark as Complete").click());
+  expect(state.issue).not.toHaveBeenCalled();
+  await act(() => button("+ Add subtask").click());
+  await change("Subtask 1", "Child");
+  expect(host.querySelector('[aria-label="1 of 1 subtasks complete"]')?.textContent).toBe("1/1");
+  await save();
+  expect(state.issue).toHaveBeenCalledWith(
+    "team",
+    "project",
+    expect.objectContaining({ name: "Completed task", state_id: "done" })
+  );
+  expect(state.issue).toHaveBeenCalledWith(
+    "team",
+    "project",
+    expect.objectContaining({ name: "Child", state_id: "done" })
+  );
+});
+
+it("saves a new personal task as complete only on submit", async () => {
+  await render();
+  await change("Task name", "Finished personal task");
+  await act(async () => button("Mark as Complete").click());
+  expect(state.create).not.toHaveBeenCalled();
+  await save();
+  expect(state.create).toHaveBeenCalledWith("team", expect.objectContaining({ stage: "done" }));
+});
+
 it("uses the shared priority menu when editing and saves the priority only on submit", async () => {
   await renderEdit();
   expect(host.querySelector('[aria-label="Priority"]')?.textContent).toBe("Low");
@@ -656,8 +789,59 @@ it("shows assignee avatars and offers invitations only from the plus picker", as
   await change("Assigned to", "teammate");
   expect(host.querySelector('[aria-label="Alex Teammate"]')?.textContent).toBe("AT");
   expect(host.querySelector('[aria-label="Edit assignees"]')).not.toBeNull();
-  await act(() => button("Open assignee dropdown").click());
-  expect(host.textContent).toContain("Invite by email");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  const assignees = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+  expect(assignees.textContent).toContain("Invite by email");
+  expect(assignees.textContent).toContain("Example teams (coming soon)");
+  expect(assignees.textContent).toContain("Design & Development (4)");
+  expect(assignees.textContent).toContain("Marketing (3)");
+  expect(assignees.querySelectorAll('fieldset[disabled] input[type="checkbox"]')).toHaveLength(2);
+});
+
+it("applies assignee selections only when Apply is clicked", async () => {
+  await render();
+  await change("Link to Project", "project");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  await change("Search names or emails", "alex@example.com");
+  let picker = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+  await act(async () => picker.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')!.click());
+  expect(host.querySelector('[aria-label="Alex Teammate"]')).toBeNull();
+  await act(async () => picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  await change("Search names or emails", "Alex");
+  picker = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+  const member = picker.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')!;
+  expect(member.checked).toBe(false);
+  await act(async () => member.click());
+  await act(async () => [...picker.querySelectorAll("button")].find((item) => item.textContent === "Apply")!.click());
+  expect(host.querySelector('[aria-label="Alex Teammate"]')).not.toBeNull();
+});
+
+it("reports a member-loading failure and allows retry", async () => {
+  state.memberIds = null;
+  state.fetchMembers.mockRejectedValueOnce(new Error("offline")).mockImplementationOnce(async () => {
+    state.memberIds = ["teammate"];
+  });
+  await render();
+  await change("Link to Project", "project");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  const picker = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+  await vi.waitFor(() => expect(picker.textContent).toContain("Could not load teammates."));
+  await act(async () => [...picker.querySelectorAll("button")].find((item) => item.textContent === "Retry")!.click());
+  await change("Search names or emails", "Alex");
+  await vi.waitFor(() => expect(picker.textContent).toContain("Alex Teammate"));
+});
+
+it("allows removing an existing assignee whose details are unavailable", async () => {
+  state.memberDetailsAvailable = false;
+  await renderEdit();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  const picker = document.body.querySelector<HTMLElement>('[aria-label="Choose assignees"]')!;
+  expect(picker.textContent).toContain("Unknown teammate");
+  await act(async () => picker.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')!.click());
+  await act(async () => [...picker.querySelectorAll("button")].find((item) => item.textContent === "Apply")!.click());
+  await save();
+  expect(state.update).toHaveBeenCalledWith("team", "project", "issue", { assignee_ids: [] });
 });
 
 it("shows the calendar schedule form with unavailable activity types and saves a personal task", async () => {
@@ -859,9 +1043,13 @@ it("confirms editor access before queuing an email assignment and clears it when
   await render();
   await change("Task name", "Invite and assign");
   await change("Link to Project", "project");
-  await act(() => button("Open assignee dropdown").click());
-  await act(() => button("Invite: new@example.com").click());
-  expect(state.pickerClose).toHaveBeenCalledOnce();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  await change("Search names or emails", "new@example.com");
+  await act(async () =>
+    [...document.body.querySelectorAll("button")]
+      .find((item) => item.textContent === "Invite: new@example.com")!
+      .click()
+  );
   const inviteDialog = document.body.querySelector<HTMLElement>(
     '[role="dialog"][aria-label="Invite and assign by email"]'
   )!;
@@ -956,8 +1144,10 @@ it("does not offer inline invitations to read-only users or non-admins", async (
 it("queues invitations from the Edit Task form until the existing task is saved", async () => {
   state.invite.mockResolvedValue({ added: [], invited: ["new@example.com"] });
   await renderEdit();
-  await act(() => button("Open assignee dropdown").click());
-  await act(() => button("Invite by email").click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit assignees"]')!.click());
+  await act(async () =>
+    [...document.body.querySelectorAll("button")].find((item) => item.textContent === "Invite by email")!.click()
+  );
   await change("Invite email", "new@example.com");
   const inviteDialog = document.body.querySelector<HTMLElement>(
     '[role="dialog"][aria-label="Invite and assign by email"]'

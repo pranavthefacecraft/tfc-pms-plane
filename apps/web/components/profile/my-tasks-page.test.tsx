@@ -549,11 +549,124 @@ it("renders Figma columns and actual personal/project task data without legacy p
   expect(host.textContent).toContain("Today");
   expect(host.textContent).toContain("Set due date");
   expect(host.textContent).not.toContain("Summary");
-  await click("Website Builder");
+  await click("Open details for Website Builder");
   expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
   await click("Close editor");
-  await click("Buy supplies");
+  await click("Open details for Buy supplies");
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Buy supplies");
+});
+
+async function editTaskName(name: string, value: string) {
+  await click(name);
+  const input = host.querySelector<HTMLInputElement>(`input[aria-label="Edit task name ${name}"]`);
+  expect(input).not.toBeNull();
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return input!;
+}
+
+it("saves project and personal task names inline using their owning organisations", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 20,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "other-task", name: "Other task" }] : [project]
+  );
+  state.personal.mockImplementation(async (slug: string) => (slug === "team" ? [personal] : []));
+  await render();
+
+  const projectInput = await editTaskName("Other task", "  Renamed project task  ");
+  expect(projectInput.maxLength).toBe(255);
+  await act(() => projectInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(state.patch).toHaveBeenCalledWith("other", "project", "other-task", { name: "Renamed project task" });
+  expect(host.querySelector('[aria-label="Open details for Renamed project task"]')).not.toBeNull();
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+
+  const personalInput = await editTaskName("Buy supplies", "Renamed personal task");
+  await act(() => personalInput.blur());
+  expect(state.update).toHaveBeenCalledWith("team", "private", { name: "Renamed personal task" });
+});
+
+it("does not save a blank name or an edit cancelled with Escape", async () => {
+  await render();
+  const input = await editTaskName("Website Builder", "   ");
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Task name is required");
+  expect(state.patch).not.toHaveBeenCalled();
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(host.querySelector('input[aria-label="Edit task name Website Builder"]')).toBeNull();
+  expect(host.textContent).toContain("Website Builder");
+  const secondInput = await editTaskName("Website Builder", "Discard this change");
+  await act(() => secondInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(host.textContent).toContain("Website Builder");
+  expect(host.textContent).not.toContain("Discard this change");
+  expect(state.patch).not.toHaveBeenCalled();
+});
+
+it("retains a failed draft and allows retrying it", async () => {
+  state.patch.mockRejectedValueOnce(new Error("offline"));
+  await render();
+  const input = await editTaskName("Website Builder", "New title");
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(input.value).toBe("New title");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not save task name");
+  expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not update task" }));
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(state.patch).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('input[aria-label="Edit task name Website Builder"]')).toBeNull();
+});
+
+it("reports a refresh failure separately when the name was saved", async () => {
+  await render();
+  state.assigned.mockRejectedValueOnce(new Error("refresh offline"));
+  const input = await editTaskName("Website Builder", "New title");
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(state.patch).toHaveBeenCalledWith("team", "project", "assigned", { name: "New title" });
+  expect(host.querySelector('button[aria-label="Open details for New title"]')).not.toBeNull();
+  expect(host.textContent).toContain("Could not refresh your tasks. Showing previously loaded data.");
+});
+
+it("saves only once when Enter is followed by blur or opening details", async () => {
+  let resolveSave: (() => void) | undefined;
+  state.patch.mockImplementationOnce(() => new Promise<void>((resolve) => (resolveSave = resolve)));
+  await render();
+  const input = await editTaskName("Website Builder", "New title");
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(() => input.blur());
+  await click("Open details for Website Builder");
+  expect(state.patch).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => resolveSave?.());
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
+});
+
+it("keeps guest and read-only project task titles non-editable while allowing details", async () => {
+  state.workspaces.other = {
+    id: "other",
+    slug: "other",
+    name: "Other organisation",
+    role: 5,
+    is_personal: false,
+    created_at: "2026-01-01",
+  };
+  state.assigned.mockImplementation(async (slug: string) =>
+    slug === "other" ? [{ ...project, id: "guest", name: "Guest task" }] : [{ ...project, project_role: 5 }]
+  );
+  state.personal.mockResolvedValue([]);
+  await render();
+  await click("Website Builder");
+  expect(host.querySelector('input[aria-label^="Edit task name"]')).toBeNull();
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
+  await click("Open details for Guest task");
+  expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "other", projectId: "project", issueId: "guest" });
 });
 
 it("updates personal and project priority and statuses using the owning organisation", async () => {
@@ -803,7 +916,7 @@ it("opens and completes tasks in their source organisations", async () => {
   state.personal.mockImplementation(async (slug: string) => (slug === "team" ? [personal] : []));
   await render();
   expect(host.textContent).toContain("Other organisation");
-  await click("Other task");
+  await click("Open details for Other task");
   expect(state.workspaceInfo).toHaveBeenCalledWith("other", { background: true });
   expect(state.permissions).toHaveBeenCalledWith("other");
   expect(state.projectDetails).toHaveBeenCalledWith("other", "project");
@@ -816,7 +929,7 @@ it("opens and completes tasks in their source organisations", async () => {
 
 it("refreshes the task list when the editor closes", async () => {
   await render();
-  await click("Website Builder");
+  await click("Open details for Website Builder");
   const calls = state.assigned.mock.calls.length;
   await click("Close editor");
   await vi.waitFor(() => expect(state.assigned.mock.calls.length).toBeGreaterThan(calls));
@@ -837,7 +950,7 @@ it("opens a subtask in the shared editor and refreshes the expanded list on clos
 it("reports a failure to prepare the task editor", async () => {
   state.projectDetails.mockRejectedValueOnce(new Error("offline"));
   await render();
-  await click("Website Builder");
+  await click("Open details for Website Builder");
   expect(host.querySelector('[role="dialog"]')).toBeNull();
   expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not open task" }));
 });
@@ -976,7 +1089,7 @@ it("sorts tasks within a group and restores their default order", async () => {
   state.personal.mockResolvedValue([{ ...personal, target_date: "2026-11-01" }]);
   await render();
   const taskNames = () =>
-    [...host.querySelectorAll("tbody tr td:first-child:not([colspan]) button:last-child")].map(
+    [...host.querySelectorAll("tbody tr td:first-child:not([colspan]) button[data-task-title]")].map(
       (node) => node.textContent
     );
   expect(taskNames()).toEqual(["Website Builder", "Buy supplies"]);
@@ -1075,6 +1188,8 @@ it("expands search from its icon, searches task names and clears a no-match sear
   await click("Open search");
   const input = host.querySelector<HTMLInputElement>('[aria-label="Search tasks"]');
   expect(document.activeElement).toBe(input);
+  expect(input?.placeholder).toBe("Search Task Name");
+  expect(input?.closest("label")?.classList.contains("bg-white")).toBe(true);
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   await act(() => {
     setter?.call(input, "unmatched");

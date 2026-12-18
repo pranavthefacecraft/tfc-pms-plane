@@ -41,12 +41,17 @@ export const TaskCompletion = observer(function TaskCompletion({
   return (
     <button
       type="button"
-      className="inline-flex items-center gap-1.5 rounded px-1 py-1 text-[14px] leading-5 font-medium text-[#135DDD] hover:bg-[#EAF2FF] disabled:cursor-not-allowed disabled:opacity-50"
+      aria-label={done ? "Completed, mark as incomplete" : "Mark as Complete"}
+      aria-pressed={done}
+      title={done ? "Mark as incomplete" : undefined}
+      className={`inline-flex items-center gap-1.5 rounded px-1 py-1 text-[14px] leading-5 font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
+        done ? "text-[#009E79] hover:bg-[#E3F8F0]" : "text-[#135DDD] hover:bg-[#EAF2FF]"
+      }`}
       disabled={disabled || saving || !current || !next}
       onClick={() => void change()}
     >
       {done ? <Check aria-hidden="true" className="size-4" /> : <Circle aria-hidden="true" className="size-4" />}
-      {done ? "Mark as Incomplete" : "Mark as Complete"}
+      {done ? "Completed" : "Mark as Complete"}
     </button>
   );
 });

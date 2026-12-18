@@ -29,7 +29,10 @@ it("completes and reopens tasks using the project workflow without enabling read
     await act(() => button.click());
     expect(update).toHaveBeenNthCalledWith(1, "done");
     await render("done");
-    expect(button.textContent).toBe("Mark as Incomplete");
+    expect(button.textContent).toBe("Completed");
+    expect(button.className).toContain("text-[#009E79]");
+    expect(button.getAttribute("aria-label")).toBe("Completed, mark as incomplete");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
     await act(() => button.click());
     expect(update).toHaveBeenNthCalledWith(2, "todo");
     await render("todo", true);

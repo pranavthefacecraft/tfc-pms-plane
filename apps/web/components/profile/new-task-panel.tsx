@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { observer } from "mobx-react";
+import useSWR from "swr";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Building2, ChevronDown, LayoutDashboard, LockKeyhole, Search, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Circle, LayoutDashboard, LockKeyhole, Search, X } from "lucide-react";
 import { Dialog, DialogTitle } from "@makeplane/propel/components/dialog";
 import type { DialogImperativeActions } from "@makeplane/propel/components/dialog";
 import type { TIssue } from "@plane/types";
@@ -16,6 +17,7 @@ import { TaskDateField } from "./task-date-field";
 import { PersonalTaskStageSelect } from "./personal-task-stage-select";
 import { PERSONAL_STATUSES } from "./my-tasks-properties.helpers";
 import { useProject } from "@/hooks/store/use-project";
+import { useProjectState } from "@/hooks/store/use-project-state";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useFileSize } from "@/hooks/use-file-size";
 import type { TPersonalTask } from "@/services/personal-task.service";
@@ -50,9 +52,11 @@ type Props = {
   edit?: {
     issueId?: string;
     save: (draft: TNewTaskDraft, progress: TTaskSaveProgress) => Promise<void>;
+    setCompletion: (next: { completed: boolean; stateId?: string }) => Promise<void>;
     descriptionEditor?: (disabled: boolean) => ReactNode;
     attachments: { id: string; name: string }[];
     subtasks: { id: string; name: string }[];
+    completedSubtasks?: number;
     activity?: ReactNode;
     errorMessage?: (error: unknown) => string;
   };
@@ -69,6 +73,7 @@ function useNewTaskForm({
   edit,
 }: Props) {
   const { joinedProjectIds, getProjectById } = useProject();
+  const { fetchProjectStates } = useProjectState();
   const { getWorkspaceBySlug } = useWorkspace();
   const { maxFileSize } = useFileSize();
   const [draft, setDraft] = useState<TNewTaskDraft>(() => ({
@@ -89,6 +94,11 @@ function useNewTaskForm({
     ...defaults,
   }));
   const [busy, setBusy] = useState(false);
+  const projectStates = useSWR(
+    draft.projectId ? ["new-task-states", workspaceSlug, draft.projectId] : null,
+    () => fetchProjectStates(workspaceSlug, draft.projectId),
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
   const [error, setError] = useState("");
   const [projectReady, setProjectReady] = useState(false);
   const [organization, setOrganization] = useState<"personal" | "workspace">(
@@ -100,6 +110,39 @@ function useNewTaskForm({
   const progress = useRef<TTaskSaveProgress>({ completed: new Set() });
   const disabled = busy || partial;
   const change = (patch: Partial<TNewTaskDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const states = projectStates.data ?? [];
+  const currentState =
+    states.find((state) => state.id === draft.stateId) ??
+    (!draft.stateId ? states.find((state) => state.default) : undefined);
+  const completed = draft.projectId ? currentState?.group === "completed" : draft.stage === "done";
+  const nextState = completed
+    ? states.find((state) => state.default && state.group !== "completed")
+    : states.find((state) => state.group === "completed");
+  const completionUnavailable = Boolean(draft.projectId && (!currentState || !nextState || projectStates.error));
+  const toggleCompletion = async () => {
+    if (pending.current || disabled || completionUnavailable) return;
+    const next = !completed;
+    const stateId = draft.projectId ? nextState?.id : undefined;
+    if (!edit) {
+      change(draft.projectId ? { stateId } : { stage: next ? "done" : "todo" });
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await edit.setCompletion({ completed: next, stateId });
+      change(draft.projectId ? { stateId } : { stage: next ? "done" : "todo" });
+    } catch (cause) {
+      console.error("Task completion update failed", cause);
+      const message = edit.errorMessage?.(cause) ?? newTaskError(cause);
+      setError(message);
+      setToast({ type: "error", title: "Could not update task completion", message });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   const close = () => {
     if (!pending.current) actions.current?.close();
   };
@@ -182,6 +225,9 @@ function useNewTaskForm({
     save,
     setProjectReady,
     validationError,
+    completed,
+    completionUnavailable,
+    toggleCompletion,
   };
 }
 
@@ -207,7 +253,12 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
     save,
     setProjectReady,
     validationError,
+    completed,
+    completionUnavailable,
+    toggleCompletion,
   } = useNewTaskForm(props);
+  const totalSubtasks = (edit?.subtasks.length ?? 0) + draft.subtasks.length;
+  const completedSubtasks = (edit?.completedSubtasks ?? 0) + (completed && draft.projectId ? draft.subtasks.length : 0);
   return (
     <Dialog
       open
@@ -256,6 +307,38 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
             void save();
           }}
         >
+          <div className="mb-3 flex items-center gap-2 pr-10">
+            <button
+              type="button"
+              aria-label={completed ? "Completed, mark as incomplete" : "Mark as Complete"}
+              aria-pressed={completed}
+              disabled={disabled || completionUnavailable}
+              title={
+                completionUnavailable
+                  ? "A completed and a default project state are required."
+                  : completed
+                    ? "Mark as incomplete"
+                    : undefined
+              }
+              onClick={() => void toggleCompletion()}
+              className={`inline-flex items-center gap-1.5 rounded py-1 text-14 font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
+                completed ? "text-[#009E79] hover:bg-[#E3F8F0]" : "text-[#135DDD] hover:bg-[#EAF2FF]"
+              }`}
+            >
+              {completed ? (
+                <Check aria-hidden="true" className="size-4" />
+              ) : (
+                <Circle aria-hidden="true" className="size-4" />
+              )}
+              {completed ? "Completed" : "Mark as Complete"}
+            </button>
+            <span
+              aria-label={`${completedSubtasks} of ${totalSubtasks} subtasks complete`}
+              className="rounded bg-[#E3F8F0] px-2 py-0.5 text-12 font-medium text-[#087A5C]"
+            >
+              {completedSubtasks}/{totalSubtasks}
+            </span>
+          </div>
           <TaskFormFields
             workspaceSlug={workspaceSlug}
             draft={draft}
@@ -490,7 +573,7 @@ function TaskFormFields({
         {!schedule && (
           <p className="my-3 text-12 text-secondary">
             {edit
-              ? "Changes are applied when you save."
+              ? "Other changes are applied when you save."
               : newTaskHints(Boolean(draft.projectId), personalAllowed).saved}
           </p>
         )}

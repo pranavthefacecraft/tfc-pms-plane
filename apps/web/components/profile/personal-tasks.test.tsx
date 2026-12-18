@@ -197,6 +197,28 @@ it("loads and updates a personal task stage in the editor", async () => {
   expect(state.update).toHaveBeenCalledWith("workspace", "task", expect.objectContaining({ stage: "done" }));
 });
 
+it("immediately completes and reopens a personal task while preserving form edits", async () => {
+  state.update
+    .mockResolvedValueOnce({ ...task, stage: "done", completed_at: "2026-10-28T00:00:00Z" })
+    .mockResolvedValueOnce(task);
+  await render(
+    <PersonalTaskDialog workspaceSlug="workspace" task={task} onClose={state.close} onSaved={state.saved} />
+  );
+  await change(host.querySelector<HTMLInputElement>("input[required]")!, "Unsaved title");
+  await click("Mark as Complete");
+  expect(state.update).toHaveBeenLastCalledWith("workspace", "task", { is_completed: true });
+  expect(host.querySelector<HTMLInputElement>("input[required]")?.value).toBe("Unsaved title");
+  expect(state.close).not.toHaveBeenCalled();
+  await click("Completed");
+  expect(state.update).toHaveBeenLastCalledWith("workspace", "task", { is_completed: false });
+  await submit();
+  expect(state.update).toHaveBeenLastCalledWith(
+    "workspace",
+    "task",
+    expect.objectContaining({ name: "Unsaved title", stage: "todo" })
+  );
+});
+
 it("uses the shared task panel to edit personal status without changing its project", async () => {
   vi.stubGlobal(
     "ResizeObserver",

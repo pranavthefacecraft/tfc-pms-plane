@@ -10,6 +10,7 @@ import type { MemberSelectWebProps } from "@/components/dropdowns/member/member-
 import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
 import { useUserPermissions } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
+import { TaskFormAssigneePicker } from "./task-form-assignee-picker";
 import type { TNewTaskDraft } from "./new-task.helpers";
 
 export function TaskAssigneeSelect({
@@ -152,35 +153,47 @@ export const TaskAssigneePicker = observer(function TaskAssigneePicker(props: Pi
   return (
     <div className={props.compact ? "w-fit max-w-full space-y-2" : "space-y-2"}>
       <div ref={assigneeAnchor}>
-        <MemberSelect
-          workspaceSlug={slug}
-          projectId={projectId}
-          value={props.value}
-          onChange={props.onChange}
-          multiple
-          variant={props.triggerIcon ? "icon-sm" : "select-ghost-md"}
-          placeholder={props.placeholder ?? "Choose teammate"}
-          testId={props.testId}
-          className={props.triggerClassName ?? (props.compact ? "w-fit" : undefined)}
-          triggerIcon={props.triggerIcon}
-          showLabel={props.compact ? props.value.length <= 1 : undefined}
-          tooltip={props.tooltipHeading ? { heading: props.tooltipHeading } : undefined}
-          disabled={disabled || busy}
-          footer={
-            canInvite && !disabled && !busy ? (
-              <div className="border-t border-subtle-1">
-                <InviteDropdownAction onInvite={openInvite} />
-              </div>
-            ) : undefined
-          }
-          emptyMessage={(query) =>
-            !disabled && canInvite && checkEmailValidity(query.trim()) ? (
-              <InviteDropdownAction email={query.trim()} onInvite={openInvite} />
-            ) : (
-              <span>No teammates found.{canInvite ? " Enter an email to invite." : ""}</span>
-            )
-          }
-        />
+        {queue ? (
+          <TaskFormAssigneePicker
+            slug={slug}
+            projectId={projectId}
+            value={props.value}
+            onChange={props.onChange}
+            disabled={disabled || busy}
+            canInvite={canInvite}
+            onInvite={openInvite}
+          />
+        ) : (
+          <MemberSelect
+            workspaceSlug={slug}
+            projectId={projectId}
+            value={props.value}
+            onChange={props.onChange}
+            multiple
+            variant={props.triggerIcon ? "icon-sm" : "select-ghost-md"}
+            placeholder={props.placeholder ?? "Choose teammate"}
+            testId={props.testId}
+            className={props.triggerClassName ?? (props.compact ? "w-fit" : undefined)}
+            triggerIcon={props.triggerIcon}
+            showLabel={props.compact ? props.value.length <= 1 : undefined}
+            tooltip={props.tooltipHeading ? { heading: props.tooltipHeading } : undefined}
+            disabled={disabled || busy}
+            footer={
+              canInvite && !disabled && !busy ? (
+                <div className="border-t border-subtle-1">
+                  <InviteDropdownAction onInvite={openInvite} />
+                </div>
+              ) : undefined
+            }
+            emptyMessage={(query) =>
+              !disabled && canInvite && checkEmailValidity(query.trim()) ? (
+                <InviteDropdownAction email={query.trim()} onInvite={openInvite} />
+              ) : (
+                <span>No teammates found.{canInvite ? " Enter an email to invite." : ""}</span>
+              )
+            }
+          />
+        )}
       </div>
       {queue?.emails.map((address) => (
         <div key={address} className="flex items-center gap-2 text-12">

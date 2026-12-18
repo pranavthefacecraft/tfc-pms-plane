@@ -12,12 +12,14 @@ export function TaskSearch({
   query,
   setQuery,
   noun = "tasks",
+  placeholder,
   spacious = false,
   className = "",
 }: {
   query: string;
   setQuery: (query: string) => void;
   noun?: string;
+  placeholder?: string;
   spacious?: boolean;
   className?: string;
 }) {
@@ -40,13 +42,13 @@ export function TaskSearch({
     );
   return (
     <label
-      className={`flex items-center gap-2 border border-[#135DDD] px-2 ${spacious ? "h-9 rounded-md bg-white dark:bg-surface-1" : "h-8 rounded"}`}
+      className={`flex items-center gap-2 border border-[#135DDD] px-2 ${spacious ? "h-9 rounded-md bg-white dark:bg-surface-1" : "h-8 rounded"} ${className}`}
     >
       <Search className="size-3.5" />
       <input
         ref={inputRef}
         aria-label={`Search ${noun}`}
-        placeholder={`Search ${noun}...`}
+        placeholder={placeholder ?? `Search ${noun}...`}
         className="w-48 bg-transparent text-12 outline-none"
         value={query}
         onChange={(event) => setQuery(event.target.value)}

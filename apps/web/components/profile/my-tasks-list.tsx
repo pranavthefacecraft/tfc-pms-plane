@@ -14,6 +14,8 @@ import type { TTaskDateGroup } from "./my-tasks-board.helpers";
 import { TaskAssigneesCell, TaskDueDateCell, TaskPriorityCell, TaskStatusCell } from "./my-tasks-properties";
 import { ProfileCreateTaskButton } from "./create-task-button";
 import { MySubtasks, MyTaskCounts, MyTaskExpand } from "./my-task-counts";
+import { MyTaskTitle } from "./my-task-title";
+import type { TTaskTitleSaveResult } from "./my-task-title";
 import { dropEdge, setTaskDragPreview } from "./my-tasks-drag";
 import type { TDropEdge } from "./my-tasks-drag";
 
@@ -74,12 +76,14 @@ export function MyTasksList({
   const pendingRef = useRef<Set<string> | null>(null);
   if (!pendingRef.current) pendingRef.current = new Set();
   const pending = pendingRef.current;
-  const updateProperty = async (task: TProfileTask, save: () => Promise<unknown>) => {
-    if (pending.has(task.key)) return;
+  const updateProperty = async (task: TProfileTask, save: () => Promise<unknown>): Promise<TTaskTitleSaveResult> => {
+    if (pending.has(task.key)) return "busy";
     pending.add(task.key);
     setUpdating(new Set(pending));
+    let saved = false;
     try {
       await save();
+      saved = true;
       await Promise.all([
         refresh(task.organization.slug),
         ...(task.project
@@ -89,13 +93,15 @@ export function MyTasksList({
             ]
           : []),
       ]);
+      return "saved";
     } catch (error) {
       console.error("Could not update task", error);
       setToast({
         type: "error",
-        title: "Could not update task",
+        title: saved ? "Task saved but could not refresh" : "Could not update task",
         message: error instanceof Error ? error.message : personalTaskError(error, "Please try again."),
       });
+      return saved ? "refresh-failed" : "failed";
     } finally {
       pending.delete(task.key);
       setUpdating(new Set(pending));
@@ -379,13 +385,27 @@ export function MyTasksList({
                           >
                             {task.completed && <Check className="size-3" />}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpen(task)}
-                            className="min-w-0 truncate text-left hover:underline"
-                          >
-                            {task.name}
-                          </button>
+                          <MyTaskTitle
+                            name={task.name}
+                            canEdit={
+                              task.organization.role >= 15 &&
+                              (Boolean(task.personal) || (task.project?.project_role ?? 0) >= 15)
+                            }
+                            busy={busy.has(task.key) || updating.has(task.key)}
+                            onOpen={() => onOpen(task)}
+                            onSave={(name) =>
+                              updateProperty(task, () =>
+                                task.personal
+                                  ? personalTaskService.update(task.organization.slug, task.personal.id, { name })
+                                  : issueService.patchIssue(
+                                      task.organization.slug,
+                                      task.project.project_id,
+                                      task.project.id,
+                                      { name }
+                                    )
+                              )
+                            }
+                          />
                           <MyTaskCounts task={task} />
                         </div>
                       </td>

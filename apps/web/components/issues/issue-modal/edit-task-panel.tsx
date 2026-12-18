@@ -66,6 +66,7 @@ async function loadTask(
     } satisfies Partial<TNewTaskDraft>,
     attachments: attached.map(({ id, attributes }) => ({ id, name: attributes.name })),
     subtasks: Array.isArray(children.sub_issues) ? children.sub_issues : Object.values(children.sub_issues).flat(),
+    completedSubtasks: children.state_distribution?.completed?.length ?? 0,
   };
 }
 
@@ -122,6 +123,7 @@ function EditTaskForm({
 }: Props & { task: Awaited<ReturnType<typeof loadTask>> }) {
   const [initial] = useState(() => task);
   const { defaults } = initial;
+  const savedStateId = useRef(defaults.stateId);
   const { mutate } = useSWRConfig();
   const { issues: projectIssues } = useIssues(EIssuesStoreType.PROJECT);
   const { fetchRelations, fetchAttachments, fetchSubIssues, fetchActivities, fetchComments } = useIssueDetail();
@@ -137,7 +139,7 @@ function EditTaskForm({
     () => Promise.all([fetchActivities(slug, projectId, issueId), fetchComments(slug, projectId, issueId)]),
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
-  const refresh = (draft: TNewTaskDraft) => {
+  const refreshLists = () => {
     refreshTaskData(
       mutate(
         (key) =>
@@ -148,6 +150,9 @@ function EditTaskForm({
       )
     );
     refreshTaskData(fetchActivities(slug, projectId, issueId));
+  };
+  const refresh = (draft: TNewTaskDraft) => {
+    refreshLists();
     if (!isEqual(defaults.dependencies, draft.dependencies)) refreshTaskData(fetchRelations(slug, projectId, issueId));
     if (draft.files.length) refreshTaskData(fetchAttachments(slug, projectId, issueId));
     if (draft.subtasks.length) refreshTaskData(fetchSubIssues(slug, projectId, issueId));
@@ -163,6 +168,13 @@ function EditTaskForm({
         issueId,
         attachments: initial.attachments,
         subtasks: initial.subtasks,
+        completedSubtasks: initial.completedSubtasks,
+        setCompletion: async ({ stateId }) => {
+          if (!stateId) throw new Error("A project state is required to update completion.");
+          await projectIssues.updateIssue(slug, projectId, issueId, { state_id: stateId });
+          savedStateId.current = stateId;
+          refreshLists();
+        },
         activity: activity.error ? (
           <p role="alert">
             Could not load comments and activity.{" "}
@@ -231,7 +243,7 @@ function EditTaskForm({
               ...(draft.priority !== defaults.priority ? { priority: draft.priority } : {}),
               ...(draft.target_date !== defaults.target_date ? { target_date: draft.target_date } : {}),
               ...(draft.sectionId !== defaults.sectionId ? { section_id: draft.sectionId ?? null } : {}),
-              ...(draft.stateId && draft.stateId !== defaults.stateId ? { state_id: draft.stateId } : {}),
+              ...(draft.stateId && draft.stateId !== savedStateId.current ? { state_id: draft.stateId } : {}),
               ...(!isEqual(draft.assignees, defaults.assignees) ? { assignee_ids: draft.assignees } : {}),
               ...(description.current !== undefined && description.current !== originalHTML
                 ? { description_html: description.current }
