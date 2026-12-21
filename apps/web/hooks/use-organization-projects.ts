@@ -1,7 +1,7 @@
 import useSWR from "swr";
 import { sortBy } from "lodash-es";
 import { WORKSPACE_PARTIAL_PROJECTS } from "@plane/constants";
-import type { IWorkspace, TPartialProject } from "@plane/types";
+import type { IWorkspace, TPartialProject, TProject } from "@plane/types";
 import { useProject } from "@/hooks/store/use-project";
 
 export function orderedOrganizations(workspaces: Record<string, IWorkspace>) {
@@ -12,11 +12,11 @@ export function orderedOrganizations(workspaces: Record<string, IWorkspace>) {
   ]);
 }
 
-export function useOrganizationProjects(workspace: IWorkspace, enabled = true) {
-  const { projectMap, fetchPartialProjects } = useProject();
-  const { data, error, isLoading, mutate } = useSWR<TPartialProject[], unknown>(
-    enabled ? WORKSPACE_PARTIAL_PROJECTS(workspace.slug) : null,
-    () => fetchPartialProjects(workspace.slug),
+export function useOrganizationProjects(workspace: IWorkspace, enabled = true, includeDetails = false) {
+  const { projectMap, fetchPartialProjects, fetchProjects } = useProject();
+  const { data, error, isLoading, mutate } = useSWR<TPartialProject[] | TProject[], unknown>(
+    enabled ? `${WORKSPACE_PARTIAL_PROJECTS(workspace.slug)}${includeDetails ? "_DETAILS" : ""}` : null,
+    () => (includeDetails ? fetchProjects(workspace.slug) : fetchPartialProjects(workspace.slug)),
     { revalidateIfStale: false, revalidateOnFocus: false }
   );
   const projects = data

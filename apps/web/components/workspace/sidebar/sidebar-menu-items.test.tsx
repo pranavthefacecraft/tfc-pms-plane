@@ -30,6 +30,13 @@ vi.mock("./sidebar-item", () => ({
   SidebarItemBase: ({ item }: { item: { key: string } }) => <a href={`/${item.key}`}>{item.key}</a>,
 }));
 vi.mock("./sidebar-tool-menu", () => ({ SidebarToolMenu: () => <div>Tools</div> }));
+vi.mock("./organization-projects", () => ({
+  ProjectsLink: () => (
+    <div>
+      <a href="/team/all-projects">Projects</a>
+    </div>
+  ),
+}));
 vi.mock("./pms-settings-link", () => ({
   PMSSettingsLink: () => <a href="/team/pms-settings/account">PMS Settings</a>,
 }));
@@ -49,6 +56,7 @@ it.each([false, true])("keeps menu spacing consistent and workspace navigation h
   expect(settings?.parentElement).toBe(personal);
   expect(tools?.textContent).toBe("Tools");
   expect(settings?.textContent).toBe("PMS Settings");
+  expect(host.querySelector('a[href="/team/all-projects"]')?.textContent).toBe("Projects");
   expect(settings?.closest("[hidden]")).toBeNull();
   expect(personal?.querySelectorAll("a").length).toBeGreaterThan(1);
   expect(action?.textContent).toBe("New work item");
@@ -74,5 +82,5 @@ it("retains Inbox and Drafts but hides only their sidebar entries", () => {
     expect(link?.parentElement?.classList.contains("hidden")).toBe(true);
   }
   const visibleLinks = personalLinks.filter((link) => !link.closest("[hidden]"));
-  expect(visibleLinks.map((link) => link.textContent)).toEqual(["home", "your_work"]);
+  expect(visibleLinks.map((link) => link.textContent)).toEqual(["home", "your_work", "Projects"]);
 });

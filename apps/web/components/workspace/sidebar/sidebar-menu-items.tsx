@@ -28,6 +28,7 @@ import {
 } from "@/hooks/use-navigation-preferences";
 import { IS_STICKIES_SIDEBAR_ENABLED } from "./feature-flags";
 import { SidebarItemBase } from "./sidebar-item";
+import { ProjectsLink } from "./organization-projects";
 import { SidebarToolMenu } from "./sidebar-tool-menu";
 import { SidebarQuickActions } from "./quick-actions";
 import { PMSSettingsLink } from "./pms-settings-link";
@@ -119,6 +120,7 @@ export const SidebarMenuItems = observer(function SidebarMenuItems({ compact = f
             />
           </div>
         ))}
+        <ProjectsLink compact={compact} />
         <SidebarToolMenu compact={compact} />
         <PMSSettingsLink compact={compact} />
       </div>

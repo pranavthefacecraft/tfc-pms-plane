@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { IWorkspace, TProject } from "@plane/types";
-import { OrganizationProjects } from "./organization-projects";
+import { ProjectsLink } from "./organization-projects";
 import { AllOrganizationProjects } from "@/components/projects/all-organization-projects";
 import { OrganizationProjectCreation } from "@/components/projects/organization-project-creation";
 
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   workspaces: {} as Record<string, IWorkspace>,
   projects: {} as Record<string, TProject>,
   fetch: vi.fn(),
-  ensurePersonal: vi.fn(),
+  fetchDetails: vi.fn(),
   replace: vi.fn(),
   pathname: "/team/projects/one/board",
   slug: "team",
@@ -22,13 +22,19 @@ vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({
     workspaces: mocks.workspaces,
     currentWorkspace: Object.values(mocks.workspaces).find((workspace) => workspace.slug === mocks.slug),
-    ensurePersonalWorkspace: mocks.ensurePersonal,
   }),
 }));
 vi.mock("@/hooks/store/use-project", () => ({
-  useProject: () => ({ projectMap: mocks.projects, fetchPartialProjects: mocks.fetch }),
+  useProject: () => ({
+    projectMap: mocks.projects,
+    fetchPartialProjects: mocks.fetch,
+    fetchProjects: mocks.fetchDetails,
+  }),
 }));
 vi.mock("@/hooks/store/user", () => ({ useUser: () => ({ data: { id: "me" } }) }));
+vi.mock("@/hooks/store/use-member", () => ({
+  useMember: () => ({ getUserDetails: (id: string) => ({ id, display_name: `${id} person` }) }),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ workspaceSlug: mocks.slug }),
   usePathname: () => mocks.pathname,
@@ -36,6 +42,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/hooks/use-app-router", () => ({ useAppRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
+vi.mock("@plane/blocks/emoji-icon-picker", () => ({ Logo: () => null }));
 vi.mock("@/components/project/create-project-modal", () => ({
   CreateProjectModal: ({ workspaceSlug, onClose }: { workspaceSlug: string; onClose: () => void }) => (
     <div role="dialog" data-workspace={workspaceSlug}>
@@ -46,13 +53,40 @@ vi.mock("@/components/project/create-project-modal", () => ({
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 const organization = (id: string, name: string, slug: string, isPersonal = false) =>
   ({ id, name, slug, is_personal: isPersonal, role: 20, created_at: new Date("2026-12-01") }) as IWorkspace;
 const project = (id: string, name: string, workspace: string, role: 15 | null = 15) =>
-  ({ id, name, workspace, member_role: role, sort_order: 0, archived_at: null }) as TProject;
+  ({
+    id,
+    name,
+    identifier: id.toUpperCase(),
+    workspace,
+    member_role: role,
+    sort_order: 0,
+    archived_at: null,
+    logo_props: { in_use: "icon" },
+    cycle_view: false,
+    issue_views_view: false,
+    module_view: false,
+    page_view: false,
+    inbox_view: false,
+    members: [],
+    target_date: null,
+  }) as TProject;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   vi.clearAllMocks();
   mocks.slug = "team";
   mocks.pathname = "/team/projects/one/board";
@@ -63,9 +97,15 @@ beforeEach(() => {
     guest: { ...organization("guest", "Guest Organization", "guest"), role: 5 },
   };
   mocks.projects = {
-    one: project("one", "Website Redesign", "team"),
-    own: project("own", "My Project", "personal"),
-    guest: project("guest", "Guest Project", "guest"),
+    one: {
+      ...project("one", "Website Redesign", "team"),
+      members: ["member"],
+      target_date: "2026-11-30",
+      project_lead: "me",
+      updated_at: new Date("2026-12-03"),
+    },
+    own: { ...project("own", "My Project", "personal"), created_by: "me", updated_at: new Date("2026-12-01") },
+    guest: { ...project("guest", "Guest Project", "guest"), updated_at: new Date("2026-12-02") },
     unjoined: project("unjoined", "Unjoined", "team", null),
     archived: { ...project("archived", "Archived", "team"), archived_at: "2026-12-02" },
     unrelated: project("unrelated", "Unrelated", "not-a-member"),
@@ -73,7 +113,9 @@ beforeEach(() => {
   mocks.fetch.mockImplementation(async (slug: string) =>
     Object.values(mocks.projects).filter((value) => value.workspace === slug)
   );
-  mocks.ensurePersonal.mockResolvedValue(mocks.workspaces.personal);
+  mocks.fetchDetails.mockImplementation(async (slug: string) =>
+    Object.values(mocks.projects).filter((value) => value.workspace === slug)
+  );
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -82,8 +124,10 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+  else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
-async function render(content = <OrganizationProjects />) {
+async function render(content = <ProjectsLink />) {
   await act(async () =>
     root.render(
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
@@ -93,44 +137,17 @@ async function render(content = <OrganizationProjects />) {
   );
 }
 
-it("groups projects under their organizations with Personal first and workspace-correct links", async () => {
-  await render();
-  expect([...host.querySelectorAll("section")].map((section) => section.getAttribute("aria-label"))).toEqual([
-    "Personal",
-    "Bali Smile",
-    "Guest Organization",
-  ]);
-  const personal = host.querySelector('section[aria-label="Personal"]')!;
-  const team = host.querySelector('section[aria-label="Bali Smile"]')!;
-  expect(personal.textContent).toContain("My Project");
-  expect(personal.textContent).not.toContain("Website Redesign");
-  expect(team.querySelector('a[href="/team/projects/one/board/"]')).not.toBeNull();
-  expect(host.querySelector('a[aria-label="Create project in Personal"]')?.getAttribute("href")).toBe(
-    "/personal/projects/?createProject=true"
-  );
-  expect(host.querySelector('a[aria-label="Create project in Guest Organization"]')).toBeNull();
-  expect(host.textContent).not.toMatch(/Archived|Unrelated|Unjoined/);
-  expect(mocks.ensurePersonal).toHaveBeenCalledOnce();
-  expect(host.querySelector('a[aria-label="All Projects"]')?.getAttribute("href")).toBe("/team/all-projects/");
+it("shows one Projects link instead of organisation and project links", async () => {
+  await render(<ProjectsLink />);
+  expect(host.querySelector('a[aria-label="Projects"]')?.getAttribute("href")).toBe("/team/all-projects/");
+  expect(host.textContent).toBe("Projects");
+  expect(host.textContent).not.toMatch(/Personal|Bali Smile|Website Redesign/);
 });
 
-it("collapses organizations independently and includes a newly created organization without reloading", async () => {
-  await render();
-  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Collapse Bali Smile"]')!.click());
-  expect(host.querySelector('a[href="/team/projects/one/board/"]')).toBeNull();
-  expect(host.textContent).toContain("My Project");
-  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Expand Bali Smile"]')!.click());
-  expect(host.textContent).toContain("Website Redesign");
-  mocks.workspaces.new = { ...organization("new", "New Organization", "new"), created_at: new Date("2026-12-09") };
-  await render();
-  expect(host.querySelector('section[aria-label="New Organization"]')?.textContent).toContain("No projects yet");
-});
-
-it("shows explicit project-loading errors and a retry action", async () => {
-  mocks.fetch.mockRejectedValue(new Error("Offline"));
-  await render();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load projects");
-  expect(host.querySelector('[role="alert"] button')?.textContent).toBe("Retry");
+it("keeps the Projects destination accessible in compact mode", async () => {
+  await render(<ProjectsLink compact />);
+  expect(host.querySelector('a[aria-label="Projects"]')?.getAttribute("href")).toBe("/team/all-projects/");
+  expect(host.querySelector("svg")).not.toBeNull();
 });
 
 it("opens project creation in the destination organization and removes its query on close", async () => {
@@ -145,12 +162,21 @@ it("opens project creation in the destination organization and removes its query
 
 it("shows projects from every organization in All Projects, retaining isolation and search", async () => {
   await render(<AllOrganizationProjects />);
+  expect(host.querySelector("h1")?.textContent).toBe("Projects");
   expect(host.textContent).toContain("Website Redesign");
   expect(host.textContent).toContain("My Project");
   expect(host.textContent).toContain("Guest Project");
   expect(host.textContent).toContain("Unjoined");
   expect(host.textContent).not.toMatch(/Archived|Unrelated/);
   expect(host.querySelector('a[href="/personal/projects/own/board/"]')).not.toBeNull();
+  expect(host.textContent).toContain("Nov 30, 2026");
+  expect(host.querySelector('[title="member person"]')).not.toBeNull();
+  expect([...host.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
+    "Name",
+    "Organisation",
+    "Collaborators",
+    "Due date",
+  ]);
   const input = host.querySelector<HTMLInputElement>('[type="search"]')!;
   await act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Website");
@@ -160,10 +186,85 @@ it("shows projects from every organization in All Projects, retaining isolation 
   expect(host.textContent).not.toContain("My Project");
 });
 
-it("keeps organization and project links available when the sidebar is collapsed", async () => {
-  await render(<OrganizationProjects compact />);
-  expect(host.querySelector('a[aria-label="Personal"]')?.getAttribute("href")).toBe("/personal/projects/");
-  expect(host.querySelector('a[aria-label="Website Redesign"]')?.getAttribute("href")).toBe(
-    "/team/projects/one/board/"
+it("shows a retry action when an organisation's projects fail to load", async () => {
+  mocks.fetchDetails.mockImplementation(async (slug: string) => {
+    if (slug === "team") throw new Error("Offline");
+    return Object.values(mocks.projects).filter((value) => value.workspace === slug);
+  });
+  await render(<AllOrganizationProjects />);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load projects for Bali Smile");
+  expect(host.querySelector('[role="alert"] button')?.textContent).toBe("Retry");
+  expect(host.textContent).toContain("My Project");
+  expect(host.textContent).not.toContain("Website Redesign");
+  mocks.fetchDetails.mockImplementation(async (slug: string) =>
+    Object.values(mocks.projects).filter((value) => value.workspace === slug)
   );
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).toContain("Website Redesign");
+});
+
+it("applies and resets organisation and access filters without applying drafts early", async () => {
+  await render(<AllOrganizationProjects />);
+  const clickButton = async (container: ParentNode, text: string) => {
+    const button = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      item.textContent?.trim().startsWith(text)
+    );
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+  await clickButton(host, "Filter");
+  let popup = document.querySelector<HTMLElement>('[aria-label="Filter Projects"]')!;
+  const personal = [...popup.querySelectorAll("label")].find((label) => label.textContent?.trim() === "Personal")!;
+  const owned = [...popup.querySelectorAll("label")].find((label) => label.textContent?.trim() === "Projects I Own")!;
+  await act(async () => personal.querySelector("input")!.click());
+  await act(async () => owned.querySelector("input")!.click());
+  expect(host.textContent).toContain("Website Redesign");
+  await clickButton(popup, "Apply");
+  expect(host.textContent).toContain("My Project");
+  expect(host.textContent).not.toContain("Website Redesign");
+  expect(host.textContent).not.toContain("Guest Project");
+  await clickButton(host, "Filter");
+  popup = document.querySelector<HTMLElement>('[aria-label="Filter Projects"]')!;
+  await clickButton(popup, "Reset");
+  expect(host.textContent).not.toContain("Website Redesign");
+  await clickButton(popup, "Apply");
+  expect(host.textContent).toContain("Website Redesign");
+  expect(host.textContent).toContain("Unjoined");
+  await clickButton(host, "Filter");
+  popup = document.querySelector<HTMLElement>('[aria-label="Filter Projects"]')!;
+  const joined = [...popup.querySelectorAll("label")].find(
+    (label) => label.textContent?.trim() === "Projects I Joined"
+  )!;
+  await act(async () => joined.querySelector("input")!.click());
+  await clickButton(popup, "Apply");
+  expect(host.textContent).toContain("Website Redesign");
+  expect(host.textContent).not.toContain("Unjoined");
+});
+
+it("sorts projects across organisations by name and last updated", async () => {
+  await render(<AllOrganizationProjects />);
+  const names = () =>
+    [...host.querySelectorAll("tbody tr td:first-child a > span:last-child > span:first-child")].map(
+      (item) => item.textContent
+    );
+  const choose = async (label: string) => {
+    const trigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent === "Sort"
+    );
+    await act(async () => trigger!.click());
+    const option = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.textContent?.trim() === label
+    );
+    expect(option).toBeDefined();
+    await act(async () => option!.click());
+  };
+  await choose("Name (A–Z)");
+  expect(names()).toEqual(["Guest Project", "My Project", "Unjoined", "Website Redesign"]);
+  await choose("Name (Z–A)");
+  expect(names()).toEqual(["Website Redesign", "Unjoined", "My Project", "Guest Project"]);
+  await choose("Last Updated (Newest)");
+  expect(names()).toEqual(["Website Redesign", "Guest Project", "My Project", "Unjoined"]);
+  await choose("Last Updated (Oldest)");
+  expect(names()).toEqual(["My Project", "Guest Project", "Website Redesign", "Unjoined"]);
 });
