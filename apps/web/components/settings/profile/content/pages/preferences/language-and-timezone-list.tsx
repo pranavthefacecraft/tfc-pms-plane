@@ -10,7 +10,7 @@ import { SUPPORTED_LANGUAGES, useTranslation } from "@plane/i18n";
 import { Select } from "@plane/blocks/select";
 import { setToast } from "@plane/blocks/toast";
 // components
-import { TimezoneSelect } from "@/components/global";
+import { TimezoneSelect } from "@/components/global/timezone-select";
 import { StartOfWeekPreference } from "@/components/profile/start-of-week-preference";
 import { SettingsControlItem } from "@/components/settings/control-item";
 // hooks
@@ -19,8 +19,13 @@ import { useUser, useUserProfile } from "@/hooks/store/user";
 /** A supported UI language, in the shape the `Select` renders. */
 type LanguageOption = { value: string; label: string };
 
+const getLanguageLabel = (value: string) => {
+  const selectedLanguage = SUPPORTED_LANGUAGES.find((language) => language.value === value);
+  return selectedLanguage?.label ?? value;
+};
+
 export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
-  function ProfileSettingsLanguageAndTimezonePreferencesList() {
+  function ProfileSettingsLanguageAndTimezonePreferencesList({ showTimezone = true }: { showTimezone?: boolean }) {
     // store hooks
     const {
       data: user,
@@ -65,12 +70,6 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
       }
     };
 
-    const getLanguageLabel = (value: string) => {
-      const selectedLanguage = SUPPORTED_LANGUAGES.find((l) => l.value === value);
-      if (!selectedLanguage) return value;
-      return selectedLanguage.label;
-    };
-
     const languageOptions: LanguageOption[] = SUPPORTED_LANGUAGES.map((item) => ({
       value: item.value,
       label: item.label,
@@ -79,11 +78,13 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
 
     return (
       <div className="flex flex-col gap-y-1">
-        <SettingsControlItem
-          title={t("timezone")}
-          description={t("timezone_setting")}
-          control={<TimezoneSelect value={user?.user_timezone || "Asia/Kolkata"} onChange={handleTimezoneChange} />}
-        />
+        {showTimezone && (
+          <SettingsControlItem
+            title={t("timezone")}
+            description={t("timezone_setting")}
+            control={<TimezoneSelect value={user?.user_timezone || "Asia/Kolkata"} onChange={handleTimezoneChange} />}
+          />
+        )}
         <SettingsControlItem
           title={t("language")}
           description={t("language_setting")}

@@ -14,6 +14,7 @@ import { LogoSpinner } from "@/components/common/logo-spinner";
 import { PageHead } from "@/components/core/page-title";
 import { ProfileSettingsContent } from "@/components/settings/profile/content";
 import { ProfileSettingsSidebarRoot } from "@/components/settings/profile/sidebar";
+import { ManageAccountPage } from "@/components/settings/profile/manage-account";
 // hooks
 import { useUser } from "@/hooks/store/user";
 import { useAppRouter } from "@/hooks/use-app-router";
@@ -30,6 +31,8 @@ function ProfileSettingsPage(props: Route.ComponentProps) {
   const { t } = useTranslation();
   // derived values
   const isAValidTab = PROFILE_SETTINGS_TABS.includes(profileTabId as TProfileSettingsTabs);
+
+  if (profileTabId === "general") return <ManageAccountPage />;
 
   if (!currentUser || !isAValidTab)
     return (

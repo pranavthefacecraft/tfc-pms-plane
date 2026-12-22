@@ -46,7 +46,13 @@ const defaultShowPassword = {
   confirmPassword: false,
 };
 
-export const SecurityProfileSettings = observer(function SecurityProfileSettings() {
+export const SecurityProfileSettings = observer(function SecurityProfileSettings({
+  showHeading = true,
+  onSuccess,
+}: {
+  showHeading?: boolean;
+  onSuccess?: () => void;
+}) {
   // store
   const { data: currentUser, changePassword } = useUser();
   // states
@@ -94,6 +100,7 @@ export const SecurityProfileSettings = observer(function SecurityProfileSettings
         title: t("auth.common.password.toast.change_password.success.title"),
         message: t("auth.common.password.toast.change_password.success.message"),
       });
+      onSuccess?.();
     } catch (error: unknown) {
       const err = error as Error & { error_code?: string };
       const code = err.error_code?.toString();
@@ -134,7 +141,7 @@ export const SecurityProfileSettings = observer(function SecurityProfileSettings
 
   return (
     <div className="size-full">
-      <ProfileSettingsHeading title={t("auth.common.password.change_password.label.default")} />
+      {showHeading && <ProfileSettingsHeading title={t("auth.common.password.change_password.label.default")} />}
       <form onSubmit={handleSubmit(handleChangePassword)} className="mt-7 flex flex-col gap-8">
         <div className="flex flex-col gap-y-7">
           {oldPasswordRequired && (

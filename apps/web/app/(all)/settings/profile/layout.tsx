@@ -4,13 +4,23 @@
  * See the LICENSE file for details.
  */
 
-import { Outlet } from "react-router";
+import { Outlet, useParams } from "react-router";
 // components
 import { ProjectsAppPowerKProvider } from "@/components/power-k/projects-app-provider";
 // lib
 import { AuthenticationWrapper } from "@/lib/wrappers/authentication-wrapper";
 
 export default function ProfileSettingsLayout() {
+  const { profileTabId } = useParams();
+
+  if (profileTabId === "general") {
+    return (
+      <AuthenticationWrapper>
+        <Outlet />
+      </AuthenticationWrapper>
+    );
+  }
+
   return (
     <>
       <ProjectsAppPowerKProvider />

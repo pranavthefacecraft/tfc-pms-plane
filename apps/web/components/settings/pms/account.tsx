@@ -9,11 +9,11 @@ import type { FormEvent } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { setToast } from "@plane/blocks/toast";
-import { validatePersonName } from "@plane/utils";
 import { useUser } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
 import { ChangeEmailModal } from "@/components/core/modals/change-email-modal";
 import { SecurityProfileSettings } from "@/components/settings/profile/content/pages/security";
+import { validateAccountName } from "@/components/settings/profile/account-name";
 
 export const PMSAccount = observer(function PMSAccount() {
   const { data: user, updateCurrentUser } = useUser();
@@ -34,26 +34,9 @@ export const PMSAccount = observer(function PMSAccount() {
     event.preventDefault();
     if (busy) return;
     const fullName = name.trim().replace(/\s+/g, " ");
-    // Keep an existing multi-word first name when the family name is unchanged.
-    const suffix = user.last_name ? ` ${user.last_name}` : "";
-    const split = fullName.indexOf(" ");
-    const first =
-      suffix && fullName.endsWith(suffix)
-        ? fullName.slice(0, -suffix.length)
-        : split < 0
-          ? fullName
-          : fullName.slice(0, split);
-    const last = suffix && fullName.endsWith(suffix) ? user.last_name : split < 0 ? "" : fullName.slice(split + 1);
-    const validation = validatePersonName(first);
-    const lastValidation = last ? validatePersonName(last) : true;
-    if (validation !== true || lastValidation !== true) {
-      setError(
-        typeof validation === "string"
-          ? validation
-          : typeof lastValidation === "string"
-            ? lastValidation
-            : "Enter a valid name."
-      );
+    const { first, last, error } = validateAccountName(fullName, user.last_name);
+    if (error) {
+      setError(error);
       return;
     }
     setBusy(true);
