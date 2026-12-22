@@ -24,6 +24,7 @@ vi.mock("@/hooks/store/use-command-palette", () => ({
   useCommandPalette: () => ({ toggleCreateProjectModal: state.project }),
 }));
 vi.mock("@/hooks/store/user", () => ({
+  useUser: () => ({ data: { id: "user" } }),
   useUserPermissions: () => ({ allowPermissions: (roles: number[]) => roles.includes(state.role) }),
 }));
 vi.mock("@/components/profile/new-task-panel", () => ({
@@ -126,7 +127,7 @@ it("refreshes task and Activity caches after saving", async () => {
   const matches = state.refresh.mock.calls[0][0] as (key: unknown) => boolean;
   expect(matches(["global-activity", "user"])).toBe(true);
   expect(matches(["my-profile-tasks", "user"])).toBe(true);
-  expect(matches(["personal-tasks", "thefacecraft", "user"])).toBe(true);
+  expect(matches(["personal-tasks", "thefacecraft", "user"])).toBe(false);
   expect(matches(["activity-schedule", "thefacecraft"])).toBe(true);
   expect(matches(["personal-tasks", "other", "user"])).toBe(false);
 });

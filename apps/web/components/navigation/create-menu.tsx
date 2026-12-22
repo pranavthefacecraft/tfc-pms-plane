@@ -14,7 +14,7 @@ import { useTranslation } from "@plane/i18n";
 import { NewTaskPanel } from "@/components/profile/new-task-panel";
 import { useRefreshProfileTasks } from "@/components/profile/create-task-button";
 import { useCommandPalette } from "@/hooks/store/use-command-palette";
-import { useUserPermissions } from "@/hooks/store/user";
+import { useUser, useUserPermissions } from "@/hooks/store/user";
 
 export const TopNavCreateMenu = observer(function TopNavCreateMenu({
   workspaceSlug,
@@ -27,7 +27,8 @@ export const TopNavCreateMenu = observer(function TopNavCreateMenu({
   const { t } = useTranslation();
   const { toggleCreateProjectModal } = useCommandPalette();
   const { allowPermissions } = useUserPermissions();
-  const refreshTasks = useRefreshProfileTasks(workspaceSlug);
+  const { data: user } = useUser();
+  const refreshTasks = useRefreshProfileTasks(workspaceSlug, user?.id);
   const canCreate = allowPermissions(
     [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
     EUserPermissionsLevel.WORKSPACE,

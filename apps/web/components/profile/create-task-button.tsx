@@ -9,19 +9,26 @@ import { personalTasksKey } from "@/services/personal-task.service";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import { NewTaskPanel } from "./new-task-panel";
 
-export function useRefreshProfileTasks(workspaceSlug: string) {
+export function useRefreshProfileTasks(workspaceSlug: string, userId?: string) {
   const { mutate } = useSWRConfig();
-  return () =>
+  return (task?: TPersonalTask) => {
+    if (task && userId)
+      void mutate(
+        personalTasksKey(workspaceSlug, userId),
+        (existing: TPersonalTask[] | undefined) => [task, ...(existing ?? [])],
+        { revalidate: false }
+      );
     void mutate(
       (key) =>
         (Array.isArray(key) && ["global-activity", "my-profile-tasks"].includes(String(key[0]))) ||
         (Array.isArray(key) &&
-          ["activity-schedule", "my-tasks-list", "personal-tasks"].includes(String(key[0])) &&
+          ["activity-schedule", "my-tasks-list"].includes(String(key[0])) &&
           key[1] === workspaceSlug) ||
         (typeof key === "string" &&
           (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
             key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`)))
     );
+  };
 }
 
 export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton({
@@ -44,9 +51,8 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
   defaultDueDate?: string | null;
 }) {
   const [personalTaskOpen, setPersonalTaskOpen] = useState(false);
-  const { mutate } = useSWRConfig();
   const { t } = useTranslation();
-  const refreshTasks = useRefreshProfileTasks(workspaceSlug);
+  const refreshTasks = useRefreshProfileTasks(workspaceSlug, userId);
   return (
     <>
       {appearance !== "button" ? (
@@ -88,15 +94,7 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
                 : undefined
           }
           onClose={() => setPersonalTaskOpen(false)}
-          onSaved={(task) => {
-            if (task)
-              void mutate(
-                personalTasksKey(workspaceSlug, userId),
-                (existing: TPersonalTask[] | undefined) => [task, ...(existing ?? [])],
-                { revalidate: false }
-              );
-            refreshTasks();
-          }}
+          onSaved={refreshTasks}
         />
       )}
     </>
