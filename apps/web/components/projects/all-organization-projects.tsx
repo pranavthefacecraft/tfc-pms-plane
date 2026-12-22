@@ -9,7 +9,7 @@ import { Button } from "@makeplane/propel/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { AddOutline } from "@makeplane/propel/icons";
 import type { IWorkspace, TProject } from "@plane/types";
-import { CollaboratorAvatars, collaboratorAddButtonClass } from "@/components/common/collaborator-avatars";
+import { CollaboratorAvatars, taskAssigneeAddButtonClass } from "@/components/common/collaborator-avatars";
 import { TaskSearch } from "@/components/common/task-search";
 import { SortMenu } from "@/components/common/task-sort";
 import { PageHead } from "@/components/core/page-title";
@@ -219,9 +219,9 @@ function ProjectTableRow({
             <Link
               href={`/${organization.slug}/all-projects?inviteProject=${encodeURIComponent(project.id)}`}
               aria-label={`Add collaborators to ${project.name}`}
-              className={collaboratorAddButtonClass}
+              className={taskAssigneeAddButtonClass}
             >
-              <Plus aria-hidden="true" className="size-3.5" />
+              <Plus aria-hidden="true" className="size-3" />
             </Link>
           )}
         </div>

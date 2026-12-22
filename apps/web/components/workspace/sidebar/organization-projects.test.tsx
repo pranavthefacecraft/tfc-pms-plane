@@ -218,7 +218,11 @@ it("shows projects from every organization in All Projects, retaining isolation 
   expect(host.querySelector('a[aria-label="Add collaborators to Unjoined"]')).toBeNull();
   expect(host.querySelector('a[aria-label="Add collaborators to Guest Project"]')).toBeNull();
   expect(host.textContent).toContain("Nov 30, 2026");
-  expect(host.querySelector('[title="member person"]')).not.toBeNull();
+  const avatar = host.querySelector('[title="member person"]')!;
+  const add = host.querySelector('[aria-label="Add collaborators to Website Redesign"]')!;
+  expect(avatar.classList.contains("size-6")).toBe(true);
+  expect(avatar.classList.contains("border-2")).toBe(false);
+  expect(add.classList.contains("size-6")).toBe(true);
   expect([...host.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
     "Name",
     "Organisation",

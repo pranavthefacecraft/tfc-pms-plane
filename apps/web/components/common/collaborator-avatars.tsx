@@ -46,7 +46,7 @@ export const CollaboratorAvatars = observer(function CollaboratorAvatars({
             key={id}
             title={name}
             aria-label={name}
-            className={`grid shrink-0 place-items-center rounded-full font-medium text-white ${project ? "size-8 bg-[#135DDD] text-14" : "border-surface-1 size-6 border-2 bg-[#1764E8] text-10"}`}
+            className={`grid shrink-0 place-items-center rounded-full font-medium text-white ${project ? "size-8 bg-[#135DDD] text-14" : `size-6 bg-[#1764E8] text-10 ${ids.length > 1 ? "ring-surface-1 ring-2" : ""}`}`}
           >
             {initials(name)}
           </span>

@@ -248,6 +248,11 @@ describe("ProjectList", () => {
     const stack = add?.previousElementSibling;
     expect([...stack!.children].map((item) => item.textContent)).toEqual(["ML", "AN", "PP", "+1"]);
     expect(stack?.querySelector('[aria-label="1 more collaborators"]')).not.toBeNull();
+    const avatar = stack!.querySelector('[aria-label="Mia Lee"]')!;
+    expect(avatar.classList.contains("size-6")).toBe(true);
+    expect(avatar.classList.contains("border-2")).toBe(false);
+    expect(avatar.classList.contains("ring-2")).toBe(true);
+    expect(add?.classList.contains("size-6")).toBe(true);
   });
 
   it("adds a project member from the plus dropdown without replacing existing collaborators or opening details", async () => {
