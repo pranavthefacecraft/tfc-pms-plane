@@ -1,12 +1,13 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { IWorkspace, TProject } from "@plane/types";
 import { ProjectsLink } from "./organization-projects";
 import { AllOrganizationProjects } from "@/components/projects/all-organization-projects";
 import { OrganizationProjectCreation } from "@/components/projects/organization-project-creation";
+import LegacyProjectsPage from "@/app/(all)/[workspaceSlug]/(projects)/projects/(list)/page";
 
 const mocks = vi.hoisted(() => ({
   workspaces: {} as Record<string, IWorkspace>,
@@ -42,7 +43,29 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/hooks/use-app-router", () => ({ useAppRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/core/page-title", () => ({ PageHead: () => null }));
-vi.mock("@plane/blocks/emoji-icon-picker", () => ({ Logo: () => null }));
+vi.mock("@/components/project/join-project-modal", () => ({
+  JoinProjectModal: ({ workspaceSlug, project }: { workspaceSlug: string; project: TProject }) => (
+    <div role="dialog" data-workspace={workspaceSlug}>
+      Join {project.name}
+    </div>
+  ),
+}));
+vi.mock("@/components/projects/invite-collaborators-dialog", () => ({
+  InviteCollaboratorsDialog: ({
+    workspaceSlug,
+    project,
+    onClose,
+  }: {
+    workspaceSlug: string;
+    project: TProject;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" data-workspace={workspaceSlug}>
+      Invite {project.name}
+      <button onClick={onClose}>Close invite</button>
+    </div>
+  ),
+}));
 vi.mock("@/components/project/create-project-modal", () => ({
   CreateProjectModal: ({ workspaceSlug, onClose }: { workspaceSlug: string; onClose: () => void }) => (
     <div role="dialog" data-workspace={workspaceSlug}>
@@ -106,7 +129,7 @@ beforeEach(() => {
     },
     own: { ...project("own", "My Project", "personal"), created_by: "me", updated_at: new Date("2026-12-01") },
     guest: { ...project("guest", "Guest Project", "guest"), updated_at: new Date("2026-12-02") },
-    unjoined: project("unjoined", "Unjoined", "team", null),
+    unjoined: project("unjoined", "Unjoined", "personal", null),
     archived: { ...project("archived", "Archived", "team"), archived_at: "2026-12-02" },
     unrelated: project("unrelated", "Unrelated", "not-a-member"),
   };
@@ -152,12 +175,30 @@ it("keeps the Projects destination accessible in compact mode", async () => {
 
 it("opens project creation in the destination organization and removes its query on close", async () => {
   mocks.slug = "personal";
-  mocks.pathname = "/personal/projects";
+  mocks.pathname = "/personal/all-projects";
   mocks.search = "createProject=true";
   await render(<OrganizationProjectCreation />);
   expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("personal");
   await act(() => host.querySelector<HTMLButtonElement>('[role="dialog"] button')!.click());
-  expect(mocks.replace).toHaveBeenCalledWith("/personal/projects");
+  expect(mocks.replace).toHaveBeenCalledWith("/personal/all-projects");
+});
+
+it("redirects old project list URLs to All Projects and retains query parameters", async () => {
+  function Destination() {
+    const { pathname, search } = useLocation();
+    return <span>{pathname + search}</span>;
+  }
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/personal/projects/?createProject=true&source=profile"]}>
+        <Routes>
+          <Route path="/:workspaceSlug/projects" element={<LegacyProjectsPage />} />
+          <Route path="/:workspaceSlug/all-projects" element={<Destination />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+  expect(host.textContent).toBe("/personal/all-projects/?createProject=true&source=profile");
 });
 
 it("shows projects from every organization in All Projects, retaining isolation and search", async () => {
@@ -169,6 +210,13 @@ it("shows projects from every organization in All Projects, retaining isolation 
   expect(host.textContent).toContain("Unjoined");
   expect(host.textContent).not.toMatch(/Archived|Unrelated/);
   expect(host.querySelector('a[href="/personal/projects/own/board/"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/personal/projects/own/board/"]')?.children).toHaveLength(1);
+  expect(host.querySelector('a[href="/team/all-projects/?createProject=true"]')).not.toBeNull();
+  expect(host.querySelector('a[aria-label="Add collaborators to My Project"]')?.getAttribute("href")).toBe(
+    "/personal/all-projects/?inviteProject=own"
+  );
+  expect(host.querySelector('a[aria-label="Add collaborators to Unjoined"]')).toBeNull();
+  expect(host.querySelector('a[aria-label="Add collaborators to Guest Project"]')).toBeNull();
   expect(host.textContent).toContain("Nov 30, 2026");
   expect(host.querySelector('[title="member person"]')).not.toBeNull();
   expect([...host.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
@@ -177,13 +225,52 @@ it("shows projects from every organization in All Projects, retaining isolation 
     "Collaborators",
     "Due date",
   ]);
-  const input = host.querySelector<HTMLInputElement>('[type="search"]')!;
+  expect(host.querySelector('[aria-label="Search projects"]')).toBeNull();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Open search"]')!.click());
+  const input = host.querySelector<HTMLInputElement>('[aria-label="Search projects"]')!;
+  expect(document.activeElement).toBe(input);
+  expect(input.placeholder).toBe("Search Project Name");
   await act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Website");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(host.textContent).toContain("Website Redesign");
   expect(host.textContent).not.toContain("My Project");
+  await act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(host.querySelector('[aria-label="Search projects"]')).toBeNull();
+  expect(host.textContent).toContain("My Project");
+  expect(host.querySelector('[aria-label="Open search"]')).not.toBeNull();
+});
+
+it("opens the join dialog for unjoined projects in their own organisation", async () => {
+  await render(<AllOrganizationProjects />);
+  const join = [...host.querySelectorAll<HTMLButtonElement>("tbody button")].find((item) =>
+    item.textContent?.includes("Unjoined")
+  );
+  await act(async () => join!.click());
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("personal");
+  expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Join Unjoined");
+});
+
+it("does not open an invite in a different organisation or without permission", async () => {
+  mocks.search = "inviteProject=own";
+  await render(<AllOrganizationProjects />);
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  mocks.slug = "guest";
+  mocks.search = "inviteProject=guest";
+  await render(<AllOrganizationProjects />);
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("opens the collaborator dialog in the destination organisation and preserves other query parameters", async () => {
+  mocks.slug = "personal";
+  mocks.pathname = "/personal/all-projects";
+  mocks.search = "inviteProject=own&source=profile";
+  await render(<AllOrganizationProjects />);
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-workspace")).toBe("personal");
+  expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Invite My Project");
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="dialog"] button')!.click());
+  expect(mocks.replace).toHaveBeenCalledWith("/personal/all-projects?source=profile");
 });
 
 it("shows a retry action when an organisation's projects fail to load", async () => {
@@ -245,7 +332,7 @@ it("applies and resets organisation and access filters without applying drafts e
 it("sorts projects across organisations by name and last updated", async () => {
   await render(<AllOrganizationProjects />);
   const names = () =>
-    [...host.querySelectorAll("tbody tr td:first-child a > span:last-child > span:first-child")].map(
+    [...host.querySelectorAll("tbody tr td:first-child :is(a, button) > span:last-child > span:first-child")].map(
       (item) => item.textContent
     );
   const choose = async (label: string) => {

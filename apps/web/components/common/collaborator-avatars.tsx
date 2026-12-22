@@ -9,6 +9,8 @@ import { useMember } from "@/hooks/store/use-member";
 
 export const collaboratorAddButtonClass =
   "grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] p-0 text-[#3A4D66] hover:bg-[#DCEAFF] disabled:cursor-not-allowed";
+export const taskAssigneeAddButtonClass =
+  "grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] p-0 text-[#135DDD] hover:bg-[#DCEAFF] disabled:cursor-wait";
 
 function initials(name: string) {
   const words = name

@@ -238,7 +238,7 @@ describe("ProjectList", () => {
     [...host.querySelectorAll("button")].find((node) => node.textContent?.trim() === label) as HTMLButtonElement;
   const rows = () => [...host.querySelectorAll("tbody tr")].map((row) => row.textContent);
 
-  it("shows two collaborator avatars and groups the rest beside the add control", async () => {
+  it("shows compact assignee avatars and groups the rest beside the add control", async () => {
     mocks.list.mockResolvedValue({
       ...RESPONSE,
       results: [task({ assignee_ids: ["me", "ann", "one-letter", "other"] })],
@@ -246,8 +246,8 @@ describe("ProjectList", () => {
     await render();
     const add = host.querySelector('[aria-label="Add collaborator to Task"]');
     const stack = add?.previousElementSibling;
-    expect([...stack!.children].map((item) => item.textContent)).toEqual(["ML", "AN", "+2"]);
-    expect(stack?.querySelector('[aria-label="2 more collaborators"]')).not.toBeNull();
+    expect([...stack!.children].map((item) => item.textContent)).toEqual(["ML", "AN", "PP", "+1"]);
+    expect(stack?.querySelector('[aria-label="1 more collaborators"]')).not.toBeNull();
   });
 
   it("adds a project member from the plus dropdown without replacing existing collaborators or opening details", async () => {
@@ -320,7 +320,7 @@ describe("ProjectList", () => {
   it("keeps priority read-only for users who cannot edit", async () => {
     mocks.canEdit = false;
     await render();
-    expect(rows()).toContain("Wireframes12MLMediumOn TrackToday");
+    expect(rows()).toContain("Wireframes12TodayMLMediumOn Track");
     expect(host.querySelector('[aria-label^="Set priority for "]')).toBeNull();
   });
 
@@ -360,21 +360,21 @@ describe("ProjectList", () => {
     expect(host.querySelector('[data-testid="detail-status"]')?.textContent).toBe("needs-attention");
   });
 
-  it("renders the Figma columns and section groups with task details", async () => {
+  it("renders My Tasks-style columns and retains project section groups", async () => {
     await render();
     expect([...host.querySelectorAll("thead th")].map((cell) => cell.textContent)).toEqual([
       "Name",
-      "Collaborators",
+      "Due date",
+      "Assigned to",
       "Priority",
       "Status",
-      "Due date",
     ]);
     expect([...host.querySelectorAll("tbody th")].map((cell) => cell.textContent)).toEqual([
       "To Do",
       "In Progress",
       "No section",
     ]);
-    expect(rows()).toContain("Wireframes12MLMediumOn TrackToday");
+    expect(rows()).toContain("Wireframes12TodayMLMediumOn Track");
     expect(host.querySelector('[aria-label="1 attachments"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="2 comments"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="Mia Lee"]')?.textContent).toBe("ML");
@@ -398,6 +398,8 @@ describe("ProjectList", () => {
     expect(button("To Do").getAttribute("aria-expanded")).toBe("false");
     await act(async () => button("Copy").click());
     expect(mocks.setPeekIssue).toHaveBeenCalledWith({ workspaceSlug: "acme", projectId: "p1", issueId: "t2" });
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open details for Copy"]')!.click());
+    expect(mocks.setPeekIssue).toHaveBeenCalledTimes(2);
   });
 
   it("expands nested tasks and preselects the parent and section when adding a subtask", async () => {
@@ -482,10 +484,8 @@ describe("ProjectList", () => {
     expect(options[0].getAttribute("aria-checked")).toBe("true");
     await act(async () => options[4].click());
     expect(
-      rows()
-        .slice(1, 3)
-        .map((row) => row?.split(/None|12/)[0])
-    ).toEqual(["Assets", "Wireframes"]);
+      [...host.querySelectorAll("tbody tr")].slice(1, 3).map((row) => row.querySelector("td")?.textContent)
+    ).toEqual(["Assets", "Wireframes12"]);
   });
 
   it("completes and reopens tasks with the project's states", async () => {
@@ -562,6 +562,6 @@ describe("ProjectList", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load");
     mocks.list.mockResolvedValue(RESPONSE);
     await act(async () => button("Retry").click());
-    expect(rows()).toContain("Wireframes12MLMediumOn TrackToday");
+    expect(rows()).toContain("Wireframes12TodayMLMediumOn Track");
   });
 });

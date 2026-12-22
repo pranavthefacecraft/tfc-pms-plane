@@ -138,6 +138,7 @@ export function useProjectTaskList(workspaceSlug: string, projectId: string) {
     filters,
     setFilters,
     groups,
+    allTasks: tasks.data?.results ?? [],
     empty: !visible.length,
     filtered,
     identifier: tasks.data?.project_identifier ?? "",

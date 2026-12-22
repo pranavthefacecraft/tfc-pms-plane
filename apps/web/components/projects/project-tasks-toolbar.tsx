@@ -43,12 +43,17 @@ export function ProjectTasksToolbar({
 }) {
   const isList = Boolean(sort);
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className={`${isList ? "mb-6" : "mb-4"} flex flex-wrap items-center justify-between gap-3`}>
       {list.canEdit ? <AddTaskButton onClick={onAdd} /> : <span />}
-      <div className={`flex items-center ${isList ? "ml-auto flex-wrap justify-end gap-3" : "gap-2"}`}>
-        <ProjectListFilters filters={list.filters} onApply={list.setFilters} spacious={isList} />
+      <div className={`flex items-center ${isList ? "ml-auto flex-wrap justify-end gap-2" : "gap-2"}`}>
+        <ProjectListFilters filters={list.filters} onApply={list.setFilters} />
         {sort}
-        <TaskSearch query={list.query} setQuery={list.setQuery} spacious={isList} />
+        <TaskSearch
+          query={list.query}
+          setQuery={list.setQuery}
+          placeholder={isList ? "Search Task Name" : undefined}
+          className={isList ? "bg-white dark:bg-surface-1" : undefined}
+        />
       </div>
     </div>
   );

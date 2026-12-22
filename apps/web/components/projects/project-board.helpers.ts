@@ -50,7 +50,7 @@ export function boardMovePatch(
 export function boardDueDetails(task: TProjectListTask, today: string) {
   const due = task.target_date?.slice(0, 10);
   if (!due) return null;
-  const label = renderFormattedDate(due, "MMM d") ?? due;
-  if (!isCompleted(task) && due <= today) return { label, className: "font-medium text-[#C2410C]" };
-  return { label, className: "text-secondary" };
+  if (due === today) return { label: "Due today", className: "text-[#E5484D]" };
+  const label = renderFormattedDate(due) ?? due;
+  return { label, className: !isCompleted(task) && due < today ? "text-[#E5484D]" : "text-[#00875A]" };
 }

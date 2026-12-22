@@ -1,19 +1,25 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
-import { Filter, Plus, Search } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Filter, Plus } from "lucide-react";
 import { sortBy } from "lodash-es";
 import useSWR from "swr";
+import { Button } from "@makeplane/propel/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
-import { Logo } from "@plane/blocks/emoji-icon-picker";
+import { AddOutline } from "@makeplane/propel/icons";
 import type { IWorkspace, TProject } from "@plane/types";
-import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
+import { CollaboratorAvatars, collaboratorAddButtonClass } from "@/components/common/collaborator-avatars";
+import { TaskSearch } from "@/components/common/task-search";
 import { SortMenu } from "@/components/common/task-sort";
 import { PageHead } from "@/components/core/page-title";
+import { JoinProjectModal } from "@/components/project/join-project-modal";
 import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser } from "@/hooks/store/user";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
+import { InviteCollaboratorsDialog } from "./invite-collaborators-dialog";
 
 const SORT_OPTIONS = [
   { value: "default", label: "Default Order" },
@@ -53,7 +59,7 @@ function ProjectFilters({
         render={
           <button
             type="button"
-            className={`inline-flex h-7 items-center gap-1 rounded-lg border bg-white px-3 text-12 hover:bg-layer-1-hover dark:bg-surface-1 ${active ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
+            className={`flex cursor-pointer items-center gap-2 rounded border bg-white px-3 py-1.5 text-12 hover:bg-layer-1-hover dark:bg-surface-1 ${active ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
           />
         }
       >
@@ -158,30 +164,44 @@ function projectDueDate(value: string | null | undefined) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function ProjectTableRow({ project, organization }: { project: TProject; organization: IWorkspace }) {
-  const href = project.member_role
-    ? `/${organization.slug}/projects/${project.id}/board`
-    : `/${organization.slug}/projects`;
+function ProjectTableRow({
+  project,
+  organization,
+  onJoin,
+}: {
+  project: TProject;
+  organization: IWorkspace;
+  onJoin: (entry: TProjectEntry) => void;
+}) {
   const organizationColor = organization.is_personal ? "text-[#B65B23]" : "text-[#9855FF]";
+  const projectName = (
+    <span className="min-w-0">
+      <span className="block truncate font-medium text-primary">{project.name}</span>
+      <span className={`block text-11 font-medium ${project.member_role ? "text-[#009E79]" : "text-[#135DDD]"}`}>
+        {project.member_role ? "Joined" : "Join project"}
+      </span>
+    </span>
+  );
 
   return (
     <tr className="border-b border-subtle bg-surface-1 hover:bg-layer-1">
       <td className="px-3 py-2.5">
-        <Link href={href} className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-[#E0F4F1] text-[#0F8B7E]">
-            {project.logo_props?.in_use ? (
-              <Logo logo={project.logo_props} size={18} />
-            ) : (
-              <span className="text-11 font-semibold">{project.identifier.slice(0, 2)}</span>
-            )}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate font-medium text-primary">{project.name}</span>
-            <span className={`block text-11 font-medium ${project.member_role ? "text-[#009E79]" : "text-[#135DDD]"}`}>
-              {project.member_role ? "Joined" : "Browse to join"}
-            </span>
-          </span>
-        </Link>
+        {project.member_role ? (
+          <Link
+            href={`/${organization.slug}/projects/${project.id}/board`}
+            className="flex min-w-0 items-center gap-2.5"
+          >
+            {projectName}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="flex min-w-0 items-center gap-2.5 text-left"
+            onClick={() => onJoin({ project, organization })}
+          >
+            {projectName}
+          </button>
+        )}
       </td>
       <td className="px-3 py-2.5">
         <span className={`inline-flex items-center gap-1.5 text-12 ${organizationColor}`}>
@@ -193,10 +213,96 @@ function ProjectTableRow({ project, organization }: { project: TProject; organiz
         </span>
       </td>
       <td className="px-3 py-2.5">
-        <CollaboratorAvatars ids={project.members ?? []} variant="compact" />
+        <div className="flex items-center gap-1.5">
+          <CollaboratorAvatars ids={project.members ?? []} variant="compact" />
+          {project.member_role && organization.role >= 15 && (
+            <Link
+              href={`/${organization.slug}/all-projects?inviteProject=${encodeURIComponent(project.id)}`}
+              aria-label={`Add collaborators to ${project.name}`}
+              className={collaboratorAddButtonClass}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+            </Link>
+          )}
+        </div>
       </td>
       <td className="px-3 py-2.5 text-12 whitespace-nowrap text-secondary">{projectDueDate(project.target_date)}</td>
     </tr>
+  );
+}
+
+function ProjectsTable({
+  rows,
+  failures,
+  workspaces,
+  isLoading,
+  hasData,
+  isFiltered,
+  onRetry,
+  onJoin,
+}: {
+  rows: TProjectEntry[];
+  failures: { organizationId: string }[];
+  workspaces: Record<string, IWorkspace>;
+  isLoading: boolean;
+  hasData: boolean;
+  isFiltered: boolean;
+  onRetry: () => void;
+  onJoin: (entry: TProjectEntry) => void;
+}) {
+  return (
+    <table className="w-full min-w-[700px] text-left text-13">
+      <thead className="tracking-normal border-b border-subtle bg-[#EAF2FF] font-['Inter_Variable',Inter,sans-serif] text-[14px] leading-5 font-medium text-[#135DDD] uppercase">
+        <tr>
+          <th scope="col" className="px-3 py-2.5 font-medium">
+            Name
+          </th>
+          <th scope="col" className="px-3 py-2.5 font-medium">
+            Organisation
+          </th>
+          <th scope="col" className="px-3 py-2.5 font-medium">
+            Collaborators
+          </th>
+          <th scope="col" className="px-3 py-2.5 font-medium">
+            Due date
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {isLoading && (
+          <tr>
+            <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
+              <span role="status">Loading projects...</span>
+            </td>
+          </tr>
+        )}
+        {failures.map((failure) => {
+          const organization = workspaces[failure.organizationId];
+          return (
+            <tr key={failure.organizationId}>
+              <td colSpan={4} className="px-3 py-4 text-12 text-danger-primary">
+                <span role="alert">
+                  Could not load projects for {organization?.is_personal ? "Personal" : organization?.name}.{" "}
+                  <button type="button" className="underline" onClick={onRetry}>
+                    Retry
+                  </button>
+                </span>
+              </td>
+            </tr>
+          );
+        })}
+        {rows.map(({ project, organization }) => (
+          <ProjectTableRow key={project.id} project={project} organization={organization} onJoin={onJoin} />
+        ))}
+        {!isLoading && hasData && !rows.length && failures.length === 0 && (
+          <tr>
+            <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
+              {isFiltered ? "No matching projects." : "No projects yet."}
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 }
 
@@ -207,6 +313,10 @@ export const AllOrganizationProjects = observer(function AllOrganizationProjects
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<TProjectFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<TSortOrder>("default");
+  const [joining, setJoining] = useState<TProjectEntry | null>(null);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useAppRouter();
   const organizations = orderedOrganizations(workspaces);
   const { data, isLoading, mutate } = useSWR(
     organizations.length ? ["ALL_ORGANIZATION_PROJECT_DETAILS", organizations.map(({ id, slug }) => [id, slug])] : null,
@@ -248,96 +358,86 @@ export const AllOrganizationProjects = observer(function AllOrganizationProjects
     );
   });
   const rows = sortProjectEntries(filtered, sort);
+  const inviteId = searchParams.get("inviteProject");
+  const inviting = inviteId
+    ? entries.find(
+        ({ project, organization }) =>
+          project.id === inviteId &&
+          !!project.member_role &&
+          organization.id === currentWorkspace?.id &&
+          organization.role >= 15
+      )
+    : undefined;
   const isFiltered = !!term || filters.organizations.length > 0 || filters.access !== "all";
   return (
     <main className="bg-pms-content h-full overflow-y-auto px-5 py-6 md:px-8 dark:bg-surface-1">
       <PageHead title="Projects - Clevdex" />
-      <div className="mx-auto max-w-[1400px]">
+      <div className="w-full">
         <h1 className="mb-5 text-24 font-semibold">Projects</h1>
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           {currentWorkspace && currentWorkspace.role >= 15 ? (
-            <Link
-              href={`/${currentWorkspace.slug}/projects?createProject=true`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#EAF2FF] px-3 text-12 font-medium text-[#135DDD] hover:bg-[#DCEAFF]"
-            >
-              <Plus className="size-3.5" />
-              Create Project
-            </Link>
+            <Button
+              variant="primary"
+              size="md"
+              stretch="auto"
+              nativeButton={false}
+              label="Create Project"
+              icon={<AddOutline className="size-4" />}
+              render={
+                <Link
+                  href={`/${currentWorkspace.slug}/all-projects?createProject=true`}
+                  className="rounded-full! bg-[#EAF2FF]! text-[#135DDD]! hover:bg-[#DCEAFF]!"
+                />
+              }
+            />
           ) : (
             <span />
           )}
           <div className="flex flex-wrap items-center gap-2">
             <ProjectFilters organizations={organizations} value={filters} onApply={setFilters} />
-            <SortMenu value={sort} onChange={setSort} options={SORT_OPTIONS} compact />
-            <label className="flex h-8 w-full items-center gap-2 rounded-md border border-subtle bg-surface-1 px-2.5 sm:w-56">
-              <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="Search projects"
-                placeholder="Search projects..."
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="w-full bg-transparent text-12 outline-none placeholder:text-placeholder"
-              />
-            </label>
+            <SortMenu value={sort} onChange={setSort} options={SORT_OPTIONS} />
+            <TaskSearch
+              query={query}
+              setQuery={setQuery}
+              noun="projects"
+              placeholder="Search Project Name"
+              className="bg-white dark:bg-surface-1"
+            />
           </div>
         </div>
         <div className="w-full overflow-x-auto rounded-md border border-subtle bg-surface-1">
-          <table className="w-full min-w-[700px] text-left text-13">
-            <thead className="border-b border-subtle bg-[#EAF2FF] text-10 text-secondary uppercase">
-              <tr>
-                <th scope="col" className="px-3 py-2.5 font-medium">
-                  Name
-                </th>
-                <th scope="col" className="px-3 py-2.5 font-medium">
-                  Organisation
-                </th>
-                <th scope="col" className="px-3 py-2.5 font-medium">
-                  Collaborators
-                </th>
-                <th scope="col" className="px-3 py-2.5 font-medium">
-                  Due date
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && (
-                <tr>
-                  <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
-                    <span role="status">Loading projects...</span>
-                  </td>
-                </tr>
-              )}
-              {failures.map((failure) => {
-                const organization = workspaces[failure.organizationId];
-                return (
-                  <tr key={failure.organizationId}>
-                    <td colSpan={4} className="px-3 py-4 text-12 text-danger-primary">
-                      <span role="alert">
-                        Could not load projects for {organization?.is_personal ? "Personal" : organization?.name}.{" "}
-                        <button type="button" className="underline" onClick={() => void mutate()}>
-                          Retry
-                        </button>
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-              {rows.map(({ project, organization }) => (
-                <ProjectTableRow key={project.id} project={project} organization={organization} />
-              ))}
-              {!isLoading && data && !rows.length && failures.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
-                    {isFiltered ? "No matching projects." : "No projects yet."}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <ProjectsTable
+            rows={rows}
+            failures={failures}
+            workspaces={workspaces}
+            isLoading={isLoading}
+            hasData={!!data}
+            isFiltered={isFiltered}
+            onRetry={() => void mutate()}
+            onJoin={setJoining}
+          />
           {!organizations.length && <p className="p-4 text-13 text-secondary">No organisations found.</p>}
         </div>
       </div>
+      {joining && (
+        <JoinProjectModal
+          isOpen
+          workspaceSlug={joining.organization.slug}
+          project={joining.project}
+          handleClose={() => setJoining(null)}
+        />
+      )}
+      {inviting && (
+        <InviteCollaboratorsDialog
+          workspaceSlug={inviting.organization.slug}
+          project={inviting.project}
+          onClose={() => {
+            const next = new URLSearchParams(searchParams.toString());
+            next.delete("inviteProject");
+            router.replace(`${pathname}${next.size ? `?${next}` : ""}`);
+          }}
+        />
+      )}
     </main>
   );
 });

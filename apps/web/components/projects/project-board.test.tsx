@@ -114,10 +114,10 @@ describe("project board helpers", () => {
     expect(stageColors(group("s2", "Any"), 1).title).toContain("135DDD");
     expect(stageColors(group(null, "No section"), 3).title).toContain("384252");
     expect(boardDueDetails(TASKS[0], "2026-10-29")).toEqual({
-      label: "Oct 29",
-      className: expect.stringContaining("C2410C"),
+      label: "Due today",
+      className: "text-[#E5484D]",
     });
-    expect(boardDueDetails(TASKS[1], "2026-10-29")?.className).toBe("text-secondary");
+    expect(boardDueDetails(TASKS[1], "2026-10-29")?.className).toBe("text-[#00875A]");
     expect(boardDueDetails(TASKS[2], "2026-10-29")).toBeNull();
   });
 });
@@ -125,8 +125,19 @@ describe("project board helpers", () => {
 describe("ProjectBoard", () => {
   let host: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
+  const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 
   beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+    );
+    Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
     vi.clearAllMocks();
     mocks.canEdit = true;
     mocks.sections = SECTIONS;
@@ -141,6 +152,9 @@ describe("ProjectBoard", () => {
   afterEach(async () => {
     await act(() => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
+    if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+    else Reflect.deleteProperty(Element.prototype, "getAnimations");
   });
 
   async function render() {
@@ -167,10 +181,72 @@ describe("ProjectBoard", () => {
     expect(column("To Do").querySelector("header span")?.textContent).toBe("2");
     expect(column("Review").querySelector("header span")?.textContent).toBe("0");
     const card = column("To Do").querySelector<HTMLButtonElement>('[aria-label="Prepare Homepage Wireframes"]')!;
-    expect(card.textContent).toBe("Prepare Homepage WireframesWebsite RedesignOct 29");
+    expect(card.textContent).toBe("Prepare Homepage WireframesWebsite RedesignDue today");
     expect(card.draggable).toBe(true);
     await act(async () => card.click());
     expect(mocks.setPeekIssue).toHaveBeenCalledWith({ workspaceSlug: "acme", projectId: "p1", issueId: "t1" });
+  });
+
+  it("shows task badges and expands subtasks from another section without losing the parent", async () => {
+    mocks.list.mockResolvedValue({
+      ...RESPONSE,
+      results: [
+        { ...TASKS[0], priority: "high", status_name: "At Risk", attachment_count: 2, comment_count: 1 },
+        task({ id: "child", name: "Create logo", parent_id: "t1", section_id: "s2" }),
+      ],
+    });
+    await render();
+    const card = column("To Do").querySelector('[aria-label="Prepare Homepage Wireframes"]')!;
+    expect(card.textContent).toContain("High");
+    expect(card.textContent).toContain("At Risk");
+    const article = card.closest("article")!;
+    expect(article.querySelector('[aria-label="2 attachments"]')).not.toBeNull();
+    expect(article.querySelector('[aria-label="1 comments"]')).not.toBeNull();
+    await act(async () =>
+      article
+        .querySelector<HTMLButtonElement>('[aria-label="Expand subtasks for Prepare Homepage Wireframes"]')!
+        .click()
+    );
+    await act(async () => article.querySelector<HTMLInputElement>('[aria-label="Complete Create logo"]')!.click());
+    expect(mocks.patchIssue).toHaveBeenCalledWith("acme", "p1", "child", { state_id: "done" });
+    await act(async () =>
+      [...article.querySelectorAll("button")].find((item) => item.textContent === "Create logo")!.click()
+    );
+    expect(mocks.setPeekIssue).toHaveBeenCalledWith({ workspaceSlug: "acme", projectId: "p1", issueId: "child" });
+    await act(async () =>
+      [...article.querySelectorAll("button")].find((item) => item.textContent?.includes("Add subtask"))!.click()
+    );
+    expect(JSON.parse(host.querySelector('[data-testid="create-modal"]')!.textContent!)).toEqual({
+      project_id: "p1",
+      section_id: "s1",
+      parent_id: "t1",
+    });
+  });
+
+  it("sorts cards within each stage without changing their stage", async () => {
+    await render();
+    await act(async () => button("Sort").click());
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.textContent?.trim() === "Name (A–Z)"
+    )!;
+    await act(async () => option.click());
+    expect(
+      [...column("To Do").querySelectorAll("article > button:first-child")].map((item) =>
+        item.getAttribute("aria-label")
+      )
+    ).toEqual(["Collect Clinic Content", "Prepare Homepage Wireframes"]);
+  });
+
+  it("does not present partial subtask counts when the project list is truncated", async () => {
+    mocks.list.mockResolvedValue({
+      ...RESPONSE,
+      truncated: true,
+      results: [TASKS[0], task({ id: "child", name: "Create logo", parent_id: "t1" })],
+    });
+    await render();
+    expect(host.querySelector('[aria-label="1 subtasks"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Expand subtasks for Prepare Homepage Wireframes"]')).toBeNull();
+    expect(host.textContent).toContain("Showing the first 1,000 tasks");
   });
 
   it("shows only top-level tasks, including when subtasks are in another stage or their parent is absent", async () => {

@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import type { TIssuePriorities } from "@plane/types";
 import { DateSelect } from "@plane/blocks/property-select";
 import { getDate, renderFormattedDate, renderFormattedPayloadDate } from "@plane/utils";
-import { CollaboratorAvatars } from "@/components/common/collaborator-avatars";
+import { CollaboratorAvatars, taskAssigneeAddButtonClass } from "@/components/common/collaborator-avatars";
 import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
 import { TaskStatusMenu } from "@/components/common/task-status-menu";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
@@ -86,7 +86,7 @@ export function TaskAssigneesCell({
           emptyMessage="No additional team members found"
           emptyTriggerIcon={<Plus aria-hidden="true" className="size-3" />}
           disabled={busy}
-          className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-[#135DDD] bg-[#EAF2FF] p-0 text-[#135DDD] hover:bg-[#DCEAFF] disabled:cursor-wait"
+          className={taskAssigneeAddButtonClass}
         />
       )}
     </div>

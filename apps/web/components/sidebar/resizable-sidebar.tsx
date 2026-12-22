@@ -192,7 +192,7 @@ export function ResizableSidebar({
       <div
         id="main-sidebar"
         className={cn(
-          "group/sidebar-panel relative z-20 h-full border-r border-subtle bg-surface-1",
+          "relative z-20 h-full border-r border-subtle bg-surface-1",
           !isResizing && "transition-all duration-300 ease-in-out",
           isCollapsed && !showCompact ? "w-0 translate-x-[-100%] opacity-0" : "translate-x-0 opacity-100",
           "max-md:absolute",
@@ -244,12 +244,12 @@ export function ResizableSidebar({
             aria-expanded={!isCollapsed}
             aria-controls="main-sidebar"
             onClick={toggleCollapsed}
-            className="pointer-events-none absolute top-1/2 -right-6 z-30 flex h-[56px] w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-[#C7DAFF] bg-[#EAF2FF] text-[#3A4D66] opacity-0 group-[:hover]/sidebar-panel:pointer-events-auto group-[:hover]/sidebar-panel:opacity-100 hover:bg-[#DCEAFF] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[#135DDD] dark:border-subtle dark:bg-surface-2 dark:text-primary"
+            className="shadow-sm absolute top-1/2 -right-3.5 z-30 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-[#135DDD] text-white hover:bg-[#0F4FC0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#135DDD]"
           >
             {isCollapsed ? (
-              <ChevronRight className="size-3" aria-hidden="true" />
+              <ChevronRight className="size-4" aria-hidden="true" />
             ) : (
-              <ChevronLeft className="size-3" aria-hidden="true" />
+              <ChevronLeft className="size-4" aria-hidden="true" />
             )}
           </button>
         )}

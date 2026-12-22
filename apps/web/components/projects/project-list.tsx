@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
-import { Check, ChevronDown, GitBranch, MessageSquare, Paperclip, Plus } from "lucide-react";
+import { Check, ChevronDown, GitBranch, MessageSquare, PanelRightOpen, Paperclip, Plus } from "lucide-react";
 import {
   Menu,
   MenuContent,
@@ -19,7 +19,7 @@ import {
 import { DateSelect } from "@plane/blocks/property-select";
 import type { TIssuePriorities } from "@plane/types";
 import { getDate, renderFormattedPayloadDate } from "@plane/utils";
-import { CollaboratorAvatars, collaboratorAddButtonClass } from "@/components/common/collaborator-avatars";
+import { CollaboratorAvatars, taskAssigneeAddButtonClass } from "@/components/common/collaborator-avatars";
 import { TaskPriorityMenu } from "@/components/common/task-priority-menu";
 import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
 import type { TaskSortOrder } from "@/components/common/task-sort";
@@ -68,7 +68,7 @@ const sectionClasses: Record<string, string> = {
   review: "text-amber-800 dark:text-amber-300",
   done: "text-emerald-700 dark:text-emerald-300",
 };
-const badge = "inline-flex min-h-6 items-center gap-1 whitespace-nowrap px-2 text-14 leading-5 font-medium";
+const badge = "inline-flex min-h-6 items-center whitespace-nowrap rounded-md px-2 text-12 font-medium";
 
 function TaskPriority({
   task,
@@ -77,7 +77,7 @@ function TaskPriority({
   onSetPriority,
 }: Pick<TaskRowProps, "task" | "canEdit" | "busy" | "onSetPriority">) {
   const priority = task.priority ?? "none";
-  const className = `${badge} rounded-md ${taskPriorityColors[priority]}`;
+  const className = `${badge} ${taskPriorityColors[priority]}`;
   if (!canEdit) return <span className={className}>{PRIORITY_LABELS[priority]}</span>;
 
   return (
@@ -98,12 +98,7 @@ function TaskPriority({
 }
 
 function TaskStatusBadge({ name }: { name: string | null | undefined }) {
-  return (
-    <span className={`${badge} rounded-full ${taskStatusColors(name)}`}>
-      {!name && <span aria-hidden="true" className="size-1.5 rounded-full bg-[#6E829E]" />}
-      {name || "No Status"}
-    </span>
-  );
+  return <span className={`${badge} rounded-full ${taskStatusColors(name)}`}>{name || "No Status"}</span>;
 }
 
 function TaskStatus({
@@ -197,8 +192,8 @@ function TaskNameCell({ task, depth, childCount, expanded, onExpand, canEdit, bu
   const completed = isCompleted(task);
   const pending = busy.has(task.id);
   return (
-    <td className="max-w-[520px] pr-3" style={{ paddingInlineStart: 12 + Math.min(depth, 8) * 20 }}>
-      <div className="flex items-center gap-2">
+    <td className="py-2 pr-3" style={{ paddingInlineStart: 12 + Math.min(depth, 8) * 20 }}>
+      <div className="flex min-w-0 items-center gap-2">
         {(childCount > 0 || canEdit) && (
           <button
             type="button"
@@ -213,18 +208,30 @@ function TaskNameCell({ task, depth, childCount, expanded, onExpand, canEdit, bu
         <button
           type="button"
           aria-label={`${completed ? "Reopen" : "Complete"} ${task.name}`}
+          aria-pressed={completed}
           disabled={!canEdit || pending}
           onClick={() => void onToggle(task)}
           className={`grid size-4 shrink-0 place-items-center rounded-full border disabled:cursor-not-allowed disabled:opacity-50 ${completed ? "border-[#009E79] bg-[#009E79] text-white" : "border-[#A8B5C9]"}`}
         >
           {completed && <Check className="size-3" />}
         </button>
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => onOpen(task)}
+            className="block max-w-full truncate text-left hover:underline"
+          >
+            {task.name}
+          </button>
+        </div>
         <button
           type="button"
+          aria-label={`Open details for ${task.name}`}
+          title="Open details"
+          className="shrink-0 rounded p-1 text-secondary hover:bg-layer-1 hover:text-primary"
           onClick={() => onOpen(task)}
-          className={`min-w-0 flex-1 cursor-pointer truncate py-2 text-left hover:underline ${completed ? "text-secondary line-through" : "text-primary"}`}
         >
-          {task.name}
+          <PanelRightOpen className="size-3.5" aria-hidden="true" />
         </button>
         <TaskCounts task={task} childCount={childCount} />
       </div>
@@ -243,7 +250,7 @@ function TaskDueDate({
   const due = dueDateDetails(task, today);
   return (
     <td
-      className={`px-2 py-1 text-12 whitespace-nowrap ${due.label === "Today" ? "text-red-700 dark:text-red-300 font-medium" : due.className}`}
+      className={`px-2 py-2 text-12 whitespace-nowrap ${due.label === "Today" ? "text-red-700 dark:text-red-300 font-medium" : due.className}`}
     >
       {canEdit ? (
         <div role="group" aria-label={`Due date for ${task.name}`}>
@@ -276,11 +283,12 @@ function TaskDueDate({
 function ProjectListRow(props: TaskRowProps) {
   const { task, canEdit, projectId, busy, onAddCollaborator } = props;
   return (
-    <tr className="border-b border-subtle hover:bg-layer-transparent-hover">
+    <tr className="border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover">
       <TaskNameCell {...props} />
-      <td className="px-2 py-1">
-        <div className="flex items-center gap-1.5">
-          <CollaboratorAvatars ids={task.assignee_ids} variant="project" />
+      <TaskDueDate {...props} />
+      <td className="px-2 py-2">
+        <div className="flex items-center gap-1">
+          <CollaboratorAvatars ids={task.assignee_ids} />
           {canEdit && (
             <MemberSelect
               projectId={projectId}
@@ -291,17 +299,17 @@ function ProjectListRow(props: TaskRowProps) {
               placeholder={`Add collaborator to ${task.name}`}
               searchPlaceholder="Name or email"
               emptyMessage="No additional team members found"
-              emptyTriggerIcon={<Plus aria-hidden="true" className="size-3.5" />}
+              emptyTriggerIcon={<Plus aria-hidden="true" className="size-3" />}
               disabled={busy.has(task.id)}
-              className={collaboratorAddButtonClass}
+              className={taskAssigneeAddButtonClass}
             />
           )}
         </div>
       </td>
-      <td className="px-2 py-1">
+      <td className="px-2 py-2">
         <TaskPriority task={task} canEdit={canEdit} busy={props.busy} onSetPriority={props.onSetPriority} />
       </td>
-      <td className="px-2 py-1">
+      <td className="px-2 py-2">
         <TaskStatus
           task={task}
           canEdit={canEdit}
@@ -310,7 +318,6 @@ function ProjectListRow(props: TaskRowProps) {
           onSetStatus={props.onSetStatus}
         />
       </td>
-      <TaskDueDate {...props} />
     </tr>
   );
 }
@@ -405,15 +412,15 @@ function ProjectListGroup({
 }) {
   return (
     <tbody>
-      <tr>
-        <th colSpan={COLUMN_COUNT} scope="rowgroup" className="border-b border-subtle px-3 py-1.5 text-left">
+      <tr className="border-b border-subtle bg-surface-1">
+        <th colSpan={COLUMN_COUNT} scope="rowgroup" className="px-3 py-2 text-left">
           <button
             type="button"
             aria-expanded={!collapsed}
             onClick={() => onCollapse(group.key)}
-            className={`inline-flex items-center gap-1.5 text-14 font-semibold ${Object.hasOwn(sectionClasses, group.name.toLowerCase()) ? sectionClasses[group.name.toLowerCase()] : "text-primary"}`}
+            className={`inline-flex items-center gap-1.5 font-semibold ${Object.hasOwn(sectionClasses, group.name.toLowerCase()) ? sectionClasses[group.name.toLowerCase()] : "text-primary"}`}
           >
-            <ChevronDown className={`size-4 transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+            <ChevronDown className={`size-3.5 transition-transform ${collapsed ? "-rotate-90" : ""}`} />
             {group.name}
           </button>
         </th>
@@ -485,23 +492,23 @@ export const ProjectList = observer(function ProjectList({
         <ProjectTasksLoadState failed={list.failed} onRetry={list.retry} />
       ) : (
         <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[760px] bg-surface-1 text-left text-13">
-            <thead className="dark:bg-blue-950 dark:text-slate-200 border-b border-subtle bg-[#EAF2FF] font-['Inter_Variable',sans-serif] text-[14px] text-[#3A4D66] uppercase">
+          <table className="w-full min-w-[760px] table-fixed text-left text-13">
+            <thead className="bg-[#EAF2FF] text-10 text-[#536987] uppercase dark:bg-layer-1 dark:text-secondary">
               <tr>
-                <th scope="col" className="py-2.5 pr-2 pl-3 font-medium">
+                <th scope="col" className="w-[48%] px-3 py-3 font-medium">
                   Name
                 </th>
-                <th scope="col" className="w-[14%] px-2 py-2.5 font-medium">
-                  Collaborators
+                <th scope="col" className="w-[13%] px-2 py-3 font-medium">
+                  Due date
                 </th>
-                <th scope="col" className="w-[10%] px-2 py-2.5 font-medium">
+                <th scope="col" className="w-[15%] px-2 py-3 font-medium">
+                  Assigned to
+                </th>
+                <th scope="col" className="w-[12%] px-2 py-3 font-medium">
                   Priority
                 </th>
-                <th scope="col" className="w-[16%] px-2 py-2.5 font-medium">
+                <th scope="col" className="w-[12%] px-2 py-3 font-medium">
                   Status
-                </th>
-                <th scope="col" className="w-[11%] px-2 py-2.5 font-medium">
-                  Due date
                 </th>
               </tr>
             </thead>

@@ -4,10 +4,10 @@
  * See the LICENSE file for details.
  */
 
-import { ProjectPageRoot } from "@/components/projects/page";
+import { Navigate, useLocation, useParams } from "react-router";
 
-function ProjectsPage() {
-  return <ProjectPageRoot />;
+export default function LegacyProjectsPage() {
+  const { workspaceSlug } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/${workspaceSlug}/all-projects/${search}`} replace />;
 }
-
-export default ProjectsPage;
