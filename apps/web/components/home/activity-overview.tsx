@@ -154,10 +154,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
   };
 
   return (
-    <section aria-label="Overview" className="mt-6 flex w-full flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-24 font-semibold">Overview</h1>
-      </div>
+    <section aria-label="Activity" className="mt-6 flex w-full flex-col gap-5">
       <TodayActivity
         tasks={activityTasks}
         today={today}

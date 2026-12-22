@@ -237,7 +237,7 @@ it("reuses the overview and calendar globally, retaining each task's organisatio
   await render(false, "global");
   const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
   expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
-  expect(host.querySelectorAll('section[aria-label="Overview"]')).toHaveLength(1);
+  expect(host.querySelectorAll('section[aria-label="Activity"]')).toHaveLength(1);
   expect(host.textContent).toContain("User's Calendar");
   expect(host.textContent).not.toContain("All Accounts Activity");
   expect(table.textContent).toContain("Team Space");
@@ -287,7 +287,7 @@ it("reports a failed organisation fetch globally and retries without claiming th
 
 it("renders the Figma sections and genuine empty states", async () => {
   await render();
-  expect(host.textContent).toContain("Overview");
+  expect(host.textContent).not.toContain("Overview");
   expect(button("Add task")).toBeUndefined();
   expect(button("New schedule")?.getAttribute("data-schedule-date")).toBe("2026-10-30");
   expect(host.textContent).toContain("Today's Activity");
@@ -409,25 +409,19 @@ it("applies organization filters to Activity only and resets the draft without i
   expect(host.querySelector("table")?.textContent).toContain("Assigned task");
 });
 
-it("uses compact white Overview controls, including an active filter", async () => {
+it("uses white My Tasks-style controls, including an active filter", async () => {
   state.schedule.mockResolvedValue({ results: [project] });
   await render();
   const filter = button("Filter")!;
   const sort = button("Sort")!;
   for (const control of [filter, sort]) {
-    for (const style of [
-      "h-7",
-      "w-[76px]",
-      "cursor-pointer",
-      "gap-1",
-      "rounded-lg",
-      "border",
-      "bg-white",
-      "px-3",
-      "hover:bg-layer-1-hover",
-    ]) {
+    for (const style of ["cursor-pointer", "gap-2", "border", "bg-white", "px-3", "hover:bg-layer-1-hover"]) {
       expect(control.classList.contains(style)).toBe(true);
     }
+    expect(filter.classList.contains("py-1.5")).toBe(true);
+    expect(filter.classList.contains("rounded")).toBe(true);
+    expect(sort.classList.contains("h-9")).toBe(true);
+    expect(sort.classList.contains("min-w-[92px]")).toBe(true);
   }
   await filterAction("Filter");
   await toggleFilter("Personal");
@@ -438,6 +432,35 @@ it("uses compact white Overview controls, including an active filter", async () 
   expect(filter.classList.contains("hover:bg-layer-1-hover")).toBe(true);
   expect(filter.classList.contains("bg-[#EAF2FF]")).toBe(false);
   expect(filter.classList.contains("border-[#135DDD]")).toBe(true);
+});
+
+it("searches activity names without filtering the calendar and clears search with the filters", async () => {
+  state.personal.mockResolvedValue([personal]);
+  state.schedule.mockResolvedValue({ results: [project] });
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Open search"]')!.click());
+  const search = host.querySelector<HTMLInputElement>('[aria-label="Search activity"]')!;
+  const setSearch = (value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, value);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  await act(() => setSearch("  PRIVATE  "));
+  const table = host.querySelector('table[aria-label="Today\'s activity tasks"]')!;
+  expect(table.textContent).toContain("Private task");
+  expect(table.textContent).not.toContain("Assigned task");
+  expect(host.querySelector('[aria-labelledby="activity-calendar-title"]')?.textContent).toContain("Assigned task");
+  await filterAction("Filter");
+  await toggleFilter("Personal");
+  await filterAction("Apply");
+  expect(host.textContent).toContain("No matching activity");
+  await act(() => button("Clear filters")!.click());
+  expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Open search"]')!.click());
+  const clearedSearch = host.querySelector<HTMLInputElement>('[aria-label="Search activity"]')!;
+  expect(clearedSearch.value).toBe("");
+  await act(() => clearedSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(host.querySelector('[aria-label="Search activity"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Open search"]')).not.toBeNull();
 });
 
 it("matches the Asana-style filter groups and organization labels", async () => {

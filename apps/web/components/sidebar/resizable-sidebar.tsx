@@ -192,7 +192,7 @@ export function ResizableSidebar({
       <div
         id="main-sidebar"
         className={cn(
-          "relative z-20 h-full border-r border-subtle bg-surface-1",
+          "relative z-[28] h-full bg-surface-1 shadow-[2px_2px_10px_rgba(0,0,0,0.1)]",
           !isResizing && "transition-all duration-300 ease-in-out",
           isCollapsed && !showCompact ? "w-0 translate-x-[-100%] opacity-0" : "translate-x-0 opacity-100",
           "max-md:absolute",
@@ -217,7 +217,7 @@ export function ResizableSidebar({
           {showCompact && collapsedContent}
 
           {/* Resize Handle */}
-          {!isCollapsed && (
+          {!isCollapsed && minWidth < maxWidth && (
             <div
               className={cn(
                 "absolute z-[20] h-full w-1 cursor-ew-resize transition-all duration-200",
@@ -244,7 +244,7 @@ export function ResizableSidebar({
             aria-expanded={!isCollapsed}
             aria-controls="main-sidebar"
             onClick={toggleCollapsed}
-            className="shadow-sm absolute top-1/2 -right-3.5 z-30 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-white bg-[#135DDD] text-white hover:bg-[#0F4FC0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#135DDD]"
+            className="shadow-sm absolute top-1/2 -right-3.5 z-30 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-[#135DDD] text-white hover:bg-[#0F4FC0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#135DDD]"
           >
             {isCollapsed ? (
               <ChevronRight className="size-4" aria-hidden="true" />
@@ -257,7 +257,7 @@ export function ResizableSidebar({
       {/* Peek View */}
       <div
         className={cn(
-          "shadow-sm absolute left-0 z-20 h-full bg-surface-1",
+          "absolute left-0 z-[28] h-full bg-surface-1 shadow-[2px_2px_10px_rgba(0,0,0,0.1)]",
           !isResizing && "transition-all duration-300 ease-in-out",
           isCollapsed && showPeek ? "translate-x-0 opacity-100" : "translate-x-[-100%] opacity-0",
           "pointer-events-none",
@@ -275,25 +275,27 @@ export function ResizableSidebar({
         <aside
           className={cn(
             "group/sidebar relative z-20 flex h-full w-full flex-col overflow-hidden bg-surface-1 pt-4",
-            "self-center rounded-md rounded-tl-none rounded-bl-none border-r border-subtle",
+            "self-center rounded-md rounded-tl-none rounded-bl-none",
             isAnyExtendedSidebarExpanded && "rounded-none"
           )}
         >
           {isCollapsed && showPeek && children}
           {/* Resize Handle */}
-          <div
-            className={cn(
-              "absolute z-[20] h-full w-1 cursor-ew-resize transition-all duration-200",
-              !isResizing && "hover:bg-surface-2",
-              isResizing && "bg-layer-1",
-              "top-0 right-0"
-            )}
-            // onDoubleClick toggle sidebar
-            onDoubleClick={() => toggleCollapsed()}
-            onMouseDown={(e) => startResizing(e)}
-            role="separator"
-            aria-label="Resize sidebar"
-          />
+          {minWidth < maxWidth && (
+            <div
+              className={cn(
+                "absolute z-[20] h-full w-1 cursor-ew-resize transition-all duration-200",
+                !isResizing && "hover:bg-surface-2",
+                isResizing && "bg-layer-1",
+                "top-0 right-0"
+              )}
+              // onDoubleClick toggle sidebar
+              onDoubleClick={() => toggleCollapsed()}
+              onMouseDown={(e) => startResizing(e)}
+              role="separator"
+              aria-label="Resize sidebar"
+            />
+          )}
         </aside>
       </div>
 

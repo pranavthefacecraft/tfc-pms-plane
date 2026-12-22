@@ -44,7 +44,7 @@ vi.mock("@/components/sidebar/sidebar-item", () => ({
   ),
 }));
 
-it.each([0, 3])("retains hidden Create and shows the notification bell with unread count %s", (unread) => {
+it.each([0, 3])("shows the notification bell without a duplicate Create action with unread count %s", (unread) => {
   counts.total_unread_notifications_count = unread;
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
@@ -53,14 +53,12 @@ it.each([0, 3])("retains hidden Create and shows the notification bell with unre
     </MemoryRouter>
   );
   const create = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Create");
-  expect(host.firstElementChild?.classList.contains("p-[21.6px]")).toBe(true);
+  expect(host.firstElementChild?.classList.contains("h-[76px]")).toBe(true);
   expect(host.firstElementChild?.classList.contains("shrink-0")).toBe(true);
   expect(host.firstElementChild?.classList.contains("bg-[#ffffff]")).toBe(true);
   expect(host.firstElementChild?.classList.contains("border-b")).toBe(true);
   expect(host.firstElementChild?.classList.contains("border-[#E2E6EF]")).toBe(true);
-  expect(create).toBeDefined();
-  expect(create?.parentElement?.hidden).toBe(true);
-  expect(create?.parentElement?.classList.contains("hidden")).toBe(true);
+  expect(create).toBeUndefined();
   const notification = host.querySelector('a[href="/team/notifications/"]');
   expect(notification?.querySelector("svg.lucide-bell")).not.toBeNull();
   expect(notification?.getAttribute("aria-current")).toBe("page");

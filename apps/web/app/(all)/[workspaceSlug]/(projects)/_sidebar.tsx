@@ -7,9 +7,6 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
-// plane imports
-import { SIDEBAR_WIDTH } from "@plane/constants";
-import { useLocalStorage } from "@plane/hooks";
 // components
 import { ResizableSidebar } from "@/components/sidebar/resizable-sidebar";
 // hooks
@@ -29,25 +26,21 @@ export const ProjectAppSidebar = observer(function ProjectAppSidebar() {
     isExtendedSidebarOpened,
     isAnySidebarDropdownOpen,
   } = useAppTheme();
-  const { storedValue, setValue } = useLocalStorage("sidebarWidth", SIDEBAR_WIDTH);
   // states
-  const [sidebarWidth, setSidebarWidth] = useState<number>(storedValue ?? SIDEBAR_WIDTH);
+  const [sidebarWidth, setSidebarWidth] = useState(240);
   // derived values
   const isAnyExtendedSidebarOpen = !!workspaceSlug && isExtendedSidebarOpened;
-
-  // handlers
-  const handleWidthChange = (width: number) => setValue(width);
 
   return (
     <>
       <ResizableSidebar
         showPeek={sidebarPeek}
-        defaultWidth={storedValue ?? 250}
         width={sidebarWidth}
         setWidth={setSidebarWidth}
+        minWidth={240}
+        maxWidth={240}
         defaultCollapsed={sidebarCollapsed}
         peekDuration={1500}
-        onWidthChange={handleWidthChange}
         onCollapsedChange={toggleSidebar}
         isCollapsed={sidebarCollapsed}
         toggleCollapsed={toggleSidebar}

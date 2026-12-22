@@ -62,7 +62,8 @@ export function ActivityFilter({
         render={
           <button
             type="button"
-            className={`inline-flex h-7 w-[76px] cursor-pointer items-center justify-center gap-1 rounded-lg border bg-white px-3 text-12 hover:bg-layer-1-hover dark:bg-surface-1 ${active ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
+            aria-label={active ? "Filter (active)" : "Filter"}
+            className={`flex cursor-pointer items-center gap-2 rounded border bg-white px-3 py-1.5 text-12 hover:bg-layer-1-hover dark:bg-surface-1 ${active ? "border-[#135DDD] text-[#135DDD]" : "border-subtle"}`}
           />
         }
       >

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
 import { sortTasks, SortMenu } from "@/components/common/task-sort";
+import { TaskSearch } from "@/components/common/task-search";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
 import { activityOrganisationName, dateKey, taskCalendarDate } from "./activity-overview.helpers";
 import { ActivityFilter } from "./activity-filter";
@@ -250,7 +251,11 @@ export function TodayActivity({
   }) {
   const [filter, setFilter] = useState(defaultActivityFilter);
   const [sort, setSort] = useState<ActivitySortOrder>("default");
-  const filteredTasks = tasks.filter((task) => matchesActivityFilter(task, filter));
+  const [query, setQuery] = useState("");
+  const filteredTasks = tasks.filter(
+    (task) =>
+      matchesActivityFilter(task, filter) && task.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  );
   const visibleTasks =
     sort === "organization"
       ? // oxlint-disable-next-line unicorn/no-array-sort -- sort a fresh copy; the web target lacks toSorted.
@@ -264,14 +269,21 @@ export function TodayActivity({
         }));
   return (
     <section aria-labelledby="todays-activity-title">
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 id="todays-activity-title" className="text-16 font-semibold">
           Today&apos;s Activity
         </h2>
         {!emptyActivityActions && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ActivityFilter workspaceName={workspaceName} workspaces={workspaces} value={filter} onApply={setFilter} />
-            {tasks.length > 0 && <SortMenu value={sort} onChange={setSort} options={activitySortOptions} compact />}
+            {tasks.length > 0 && <SortMenu value={sort} onChange={setSort} options={activitySortOptions} />}
+            <TaskSearch
+              query={query}
+              setQuery={setQuery}
+              noun="activity"
+              placeholder="Search Activity Name"
+              className="bg-white dark:bg-surface-1"
+            />
           </div>
         )}
       </div>
@@ -344,13 +356,18 @@ export function TodayActivity({
             </span>
             <h3 className="text-16 font-semibold">{tasks.length ? "No matching activity" : "No Activity Yet"}</h3>
             <p className="text-13 text-secondary">
-              {tasks.length ? "Change your filters to show today's tasks." : "Your tasks and events will appear here."}
+              {tasks.length
+                ? "Change your filters or search to show today's tasks."
+                : "Your tasks and events will appear here."}
             </p>
             {tasks.length > 0 && (
               <button
                 type="button"
                 className="text-13 text-[#135DDD] underline"
-                onClick={() => setFilter(defaultActivityFilter)}
+                onClick={() => {
+                  setFilter(defaultActivityFilter);
+                  setQuery("");
+                }}
               >
                 Clear filters
               </button>

@@ -5,7 +5,11 @@
 @plugin "@tailwindcss/typography";
 
 @utility bg-pms-content {
-  background-color: #fafafa;
+  background-color: #f5f5f5;
+}
+
+.rounded-lg:has([data-sidebar-create-menu]) {
+  @apply rounded-xl;
 }
 
 /* Propel's calendar uses an inline-end utility that Tailwind does not emit. */

@@ -59,7 +59,7 @@ export const WorkspaceHomeView = observer(function WorkspaceHomeView() {
               <ActivityOverview key={workspaceSlug.toString()} workspaceSlug={workspaceSlug.toString()} />
             </div>
           )}
-          <div className="mx-auto w-full max-w-[800px]">
+          <div className="w-full">
             <DashboardWidgets />
           </div>
         </ContentWrapper>

@@ -9,6 +9,21 @@ import { personalTasksKey } from "@/services/personal-task.service";
 import type { TPersonalTask } from "@/services/personal-task.service";
 import { NewTaskPanel } from "./new-task-panel";
 
+export function useRefreshProfileTasks(workspaceSlug: string) {
+  const { mutate } = useSWRConfig();
+  return () =>
+    void mutate(
+      (key) =>
+        (Array.isArray(key) && ["global-activity", "my-profile-tasks"].includes(String(key[0]))) ||
+        (Array.isArray(key) &&
+          ["activity-schedule", "my-tasks-list", "personal-tasks"].includes(String(key[0])) &&
+          key[1] === workspaceSlug) ||
+        (typeof key === "string" &&
+          (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
+            key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`)))
+    );
+}
+
 export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton({
   workspaceSlug,
   userId,
@@ -31,18 +46,7 @@ export const ProfileCreateTaskButton = observer(function ProfileCreateTaskButton
   const [personalTaskOpen, setPersonalTaskOpen] = useState(false);
   const { mutate } = useSWRConfig();
   const { t } = useTranslation();
-  const refreshTasks = () =>
-    void mutate(
-      (key) =>
-        (Array.isArray(key) && key[0] === "global-activity") ||
-        (Array.isArray(key) && key[0] === "my-profile-tasks") ||
-        (Array.isArray(key) &&
-          ["activity-schedule", "my-tasks-list"].includes(String(key[0])) &&
-          key[1] === workspaceSlug) ||
-        (typeof key === "string" &&
-          (key.startsWith(`HOME_MY_TASKS_${workspaceSlug}_`) ||
-            key.startsWith(`CURRENT_WORKSPACE_PROFILE_ISSUES_${workspaceSlug}_`)))
-    );
+  const refreshTasks = useRefreshProfileTasks(workspaceSlug);
   return (
     <>
       {appearance !== "button" ? (

@@ -15,7 +15,6 @@ import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { Bell } from "lucide-react";
 import useSWR from "swr";
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
-import { TopNavCreateMenu } from "./create-menu";
 import { AppSidebarToggleButton } from "@/components/sidebar/sidebar-toggle-button";
 import { useNavigationWorkspaceSlug } from "@/lib/workspace-navigation";
 
@@ -46,15 +45,10 @@ export const TopNavigationRoot = observer(function TopNavigationRoot({
     : unreadNotificationsCount.total_unread_notifications_count;
 
   return (
-    <div className="z-[27] flex min-h-10 w-full shrink-0 items-center gap-3 border-b border-[#E2E6EF] bg-[#ffffff] p-[21.6px] transition-all duration-300 dark:border-subtle dark:bg-surface-1">
+    <div className="z-[27] flex h-[76px] w-full shrink-0 items-center gap-3 border-b border-[#E2E6EF] bg-[#ffffff] px-6 transition-all duration-300 dark:border-subtle dark:bg-surface-1">
       {showSidebarToggle && (
         <div className="md:hidden">
           <AppSidebarToggleButton />
-        </div>
-      )}
-      {workspaceSlug && (
-        <div hidden className="hidden">
-          <TopNavCreateMenu workspaceSlug={workspaceSlug.toString()} />
         </div>
       )}
       {/* Workspace Menu */}

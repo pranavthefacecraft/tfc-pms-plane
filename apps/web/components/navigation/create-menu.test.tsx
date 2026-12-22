@@ -12,46 +12,44 @@ import { TopNavCreateMenu } from "./create-menu";
 
 const state = vi.hoisted(() => ({
   role: 20,
-  projects: ["project-1"],
-  creating: false,
-  issue: vi.fn(),
   project: vi.fn(),
-  page: vi.fn(),
-  whiteboard: vi.fn(),
-  invite: vi.fn(),
-  toast: vi.fn(),
+  refresh: vi.fn(),
 }));
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@plane/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("@plane/blocks/toast", () => ({ setToast: state.toast }));
+vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: state.refresh }) }));
 vi.mock("@/hooks/store/use-command-palette", () => ({
-  useCommandPalette: () => ({ toggleCreateIssueModal: state.issue, toggleCreateProjectModal: state.project }),
-}));
-vi.mock("@/hooks/store/use-project", () => ({ useProject: () => ({ joinedProjectIds: state.projects }) }));
-vi.mock("@/hooks/store/use-member", () => ({
-  useMember: () => ({ workspace: { inviteMembersToWorkspace: state.invite } }),
+  useCommandPalette: () => ({ toggleCreateProjectModal: state.project }),
 }));
 vi.mock("@/hooks/store/user", () => ({
   useUserPermissions: () => ({ allowPermissions: (roles: number[]) => roles.includes(state.role) }),
 }));
-vi.mock("@/components/workspace-pages/use-create-page", () => ({
-  useCreateWorkspacePage: (_slug: string, type: "page" | "whiteboard") => ({
-    createPage: state[type],
-    isCreating: state.creating,
-  }),
-}));
-vi.mock("@/components/workspace-pages/helpers", () => ({
-  getToolTypeIcon: () => () => <svg />,
-}));
-vi.mock("@/components/workspace/members", () => ({
-  SendWorkspaceInvitationModal: ({ isOpen }: { isOpen: boolean }) =>
-    isOpen ? <div data-testid="invite-modal" /> : null,
-}));
-vi.mock("@/components/workspace-messages/composer", () => ({
-  WorkspaceMessageComposer: ({ workspaceSlug }: { workspaceSlug: string }) => (
-    <div data-testid="message-composer">{workspaceSlug}</div>
+vi.mock("@/components/profile/new-task-panel", () => ({
+  NewTaskPanel: ({
+    workspaceSlug,
+    onClose,
+    onSaved,
+  }: {
+    workspaceSlug: string;
+    onClose: () => void;
+    onSaved: () => void;
+  }) => (
+    <section aria-label="New task" data-workspace={workspaceSlug}>
+      <button type="button" onClick={onClose}>
+        Close task
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onSaved();
+          onClose();
+        }}
+      >
+        Save task
+      </button>
+    </section>
   ),
 }));
 
@@ -60,7 +58,7 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  // eslint-disable-next-line no-extend-native -- jsdom lacks the Web Animations API used by the real menu.
+  // oxlint-disable-next-line no-extend-native -- jsdom lacks the Web Animations API used by the real menu.
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   vi.stubGlobal(
     "ResizeObserver",
@@ -71,8 +69,6 @@ beforeEach(() => {
     }
   );
   state.role = EUserPermissions.ADMIN;
-  state.projects = ["project-1"];
-  state.creating = false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -84,8 +80,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function openMenu() {
-  await act(() => root.render(<TopNavCreateMenu workspaceSlug="thefacecraft" />));
+async function openMenu(compact = false) {
+  await act(() => root.render(<TopNavCreateMenu workspaceSlug="thefacecraft" compact={compact} />));
   await act(() => host.querySelector("button")?.click());
 }
 
@@ -95,67 +91,58 @@ function item(label: string) {
   );
 }
 
-it("opens the Create menu with all six admin actions", async () => {
-  await openMenu();
-  for (const label of ["common.work_item", "common.project", "common.page", "Message", "Whiteboard", "common.invite"]) {
-    expect(item(label)).toBeDefined();
-  }
+it.each([
+  [EUserPermissions.ADMIN, false],
+  [EUserPermissions.ADMIN, true],
+  [EUserPermissions.MEMBER, false],
+  [EUserPermissions.MEMBER, true],
+])("offers only Task and Project for role %s in compact mode %s", async (role, compact) => {
+  state.role = role;
+  await openMenu(compact);
+  expect(Array.from(document.querySelectorAll('[role="menuitem"]'), (element) => element.textContent)).toEqual([
+    "Task",
+    "Project",
+  ]);
+  expect(host.querySelector("button")?.getAttribute("aria-label")).toBe("common.create");
   expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
 });
 
-it("opens a message draft in the current workspace", async () => {
+it.each([false, true])("opens the shared task panel and closes the menu (compact: %s)", async (compact) => {
+  await openMenu(compact);
+  await act(() => item("Task")!.click());
+  expect(host.querySelector('[aria-label="New task"]')?.getAttribute("data-workspace")).toBe("thefacecraft");
+  expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
+  await act(() => host.querySelector<HTMLButtonElement>("section button")!.click());
+  expect(host.querySelector('[aria-label="New task"]')).toBeNull();
+  expect(state.refresh).not.toHaveBeenCalled();
+});
+
+it("refreshes task and Activity caches after saving", async () => {
   await openMenu();
-  await act(() => item("Message")?.click());
-  expect(host.querySelector('[data-testid="message-composer"]')?.textContent).toBe("thefacecraft");
+  await act(() => item("Task")!.click());
+  await act(() => host.querySelectorAll<HTMLButtonElement>("section button")[1].click());
+  expect(host.querySelector('[aria-label="New task"]')).toBeNull();
+  expect(state.refresh).toHaveBeenCalledOnce();
+  const matches = state.refresh.mock.calls[0][0] as (key: unknown) => boolean;
+  expect(matches(["global-activity", "user"])).toBe(true);
+  expect(matches(["my-profile-tasks", "user"])).toBe(true);
+  expect(matches(["personal-tasks", "thefacecraft", "user"])).toBe(true);
+  expect(matches(["activity-schedule", "thefacecraft"])).toBe(true);
+  expect(matches(["personal-tasks", "other", "user"])).toBe(false);
+});
+
+it("opens the existing project creation modal and closes the menu", async () => {
+  await openMenu();
+  await act(() => item("Project")!.click());
+  expect(state.project).toHaveBeenCalledWith(true);
   expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
 });
 
-it.each([
-  ["common.work_item", "issue"],
-  ["common.project", "project"],
-  ["common.page", "page"],
-  ["Whiteboard", "whiteboard"],
-] as const)("uses the existing %s creation action and closes the menu", async (label, action) => {
-  await openMenu();
-  await act(() => item(label)?.click());
-  expect(state[action]).toHaveBeenCalledOnce();
-  if (action === "issue" || action === "project") expect(state[action]).toHaveBeenCalledWith(true);
-  expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe("false");
-});
-
-it("opens the existing invitation modal", async () => {
-  await openMenu();
-  await act(() => item("common.invite")?.click());
-  expect(host.querySelector('[data-testid="invite-modal"]')).not.toBeNull();
-});
-
-it("does not allow creating work items without a joined project", async () => {
-  state.projects = [];
-  await openMenu();
-  expect(item("common.work_item")?.getAttribute("aria-disabled")).toBe("true");
-  await act(() => item("common.work_item")?.click());
-  expect(state.issue).not.toHaveBeenCalled();
-});
-
-it("hides invitations from non-admin members but retains creation actions", async () => {
-  state.role = EUserPermissions.MEMBER;
-  await openMenu();
-  expect(item("common.invite")).toBeUndefined();
-  expect(item("common.project")).toBeDefined();
-});
-
-it.each([EUserPermissions.GUEST, -1])("does not expose workspace creation for role %s", async (role) => {
+it.each([EUserPermissions.GUEST, -1])("does not expose creation for role %s", async (role) => {
   state.role = role;
   await openMenu();
   expect(host.querySelector("button")).toBeNull();
   expect(document.querySelector('[role="menu"]')).toBeNull();
-});
-
-it("disables duplicate page and whiteboard creation while pending", async () => {
-  state.creating = true;
-  await openMenu();
-  expect(item("common.page")?.getAttribute("aria-disabled")).toBe("true");
-  expect(item("Whiteboard")?.getAttribute("aria-disabled")).toBe("true");
 });
 
 it("dismisses the menu with Escape", async () => {

@@ -59,6 +59,7 @@ export const SidebarWrapper = observer(function SidebarWrapper(props: TSidebarWr
             className="size-8 object-contain"
           />
         </div>
+        {quickActions && <div className="flex shrink-0 justify-center px-2 pb-3">{quickActions}</div>}
         <nav aria-label={title} className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-2">
           {children}
         </nav>

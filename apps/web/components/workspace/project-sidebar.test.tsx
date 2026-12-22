@@ -61,6 +61,10 @@ it.each([false, true])(
       </WorkspaceNavigationContext.Provider>
     );
     expect(markup).toContain('aria-label="Main sidebar"');
+    const host = document.createElement("div");
+    host.innerHTML = markup;
+    expect(host.querySelector<HTMLElement>("#main-sidebar")?.style.width).toBe(collapsed ? "60px" : "240px");
+    expect(host.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
     expect(markup).not.toContain('aria-label="Organisation navigation"');
     expect(state.allowPermissions).not.toHaveBeenCalled();
   }

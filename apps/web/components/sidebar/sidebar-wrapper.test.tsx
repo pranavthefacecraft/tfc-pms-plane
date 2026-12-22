@@ -50,7 +50,12 @@ it("retains the Community button inside a hidden footer without hiding navigatio
 it("shows the Clevdex icon instead of a duplicate expand control in compact mode", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
-    <SidebarWrapper compact title="Projects" header={<button>Workspace</button>}>
+    <SidebarWrapper
+      compact
+      title="Projects"
+      header={<button>Workspace</button>}
+      quickActions={<button aria-label="Create">+</button>}
+    >
       <a href="/projects" aria-label="Projects">
         <svg />
       </a>
@@ -61,6 +66,8 @@ it("shows the Clevdex icon instead of a duplicate expand control in compact mode
   expect(host.querySelector("nav")?.classList.contains("overflow-y-auto")).toBe(true);
   expect(host.querySelector("a")?.closest("[hidden]")).toBeNull();
   expect(host.querySelector("footer")).not.toBeNull();
+  expect(host.querySelector('button[aria-label="Create"]')?.closest("[hidden]")).toBeNull();
+  expect(host.querySelector('button[aria-label="Create"]')).not.toBeNull();
   const logo = host.querySelector('img[alt="PMS by Clevdex"]');
   expect(logo?.getAttribute("src")).toBe("/clevdex-sidebar-icon.png");
   expect(logo?.getAttribute("width")).toBe("32");
