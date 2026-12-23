@@ -2,18 +2,24 @@ import { useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Filter, Plus } from "lucide-react";
+import { Archive, Copy, ExternalLink, Filter, MoreHorizontal, Plus, Share2, Trash2 } from "lucide-react";
 import { sortBy } from "lodash-es";
 import useSWR from "swr";
 import { Button } from "@makeplane/propel/components/button";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { AddOutline } from "@makeplane/propel/icons";
+import { EUserPermissions } from "@plane/constants";
+import { setToast } from "@plane/blocks/toast";
 import type { IWorkspace, TProject } from "@plane/types";
+import { copyUrlToClipboard } from "@plane/utils";
 import { CollaboratorAvatars, taskAssigneeAddButtonClass } from "@/components/common/collaborator-avatars";
 import { TaskSearch } from "@/components/common/task-search";
 import { SortMenu } from "@/components/common/task-sort";
 import { PageHead } from "@/components/core/page-title";
 import { JoinProjectModal } from "@/components/project/join-project-modal";
+import { ArchiveRestoreProjectModal } from "@/components/project/archive-restore-modal";
+import { DeleteProjectModal } from "@/components/project/delete-project-modal";
 import { useProject } from "@/hooks/store/use-project";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser } from "@/hooks/store/user";
@@ -173,6 +179,12 @@ function ProjectTableRow({
   organization: IWorkspace;
   onJoin: (entry: TProjectEntry) => void;
 }) {
+  const [archiving, setArchiving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const projectPath = `/${organization.slug}/projects/${project.id}/board`;
+  const canManage =
+    !!project.member_role &&
+    (project.member_role === EUserPermissions.ADMIN || organization.role === EUserPermissions.ADMIN);
   const organizationColor = organization.is_personal ? "text-[#B65B23]" : "text-[#9855FF]";
   const projectName = (
     <span className="min-w-0">
@@ -187,10 +199,7 @@ function ProjectTableRow({
     <tr className="border-b border-subtle bg-surface-1 hover:bg-layer-1">
       <td className="px-3 py-2.5">
         {project.member_role ? (
-          <Link
-            href={`/${organization.slug}/projects/${project.id}/board`}
-            className="flex min-w-0 items-center gap-2.5"
-          >
+          <Link href={projectPath} className="flex min-w-0 items-center gap-2.5">
             {projectName}
           </Link>
         ) : (
@@ -227,6 +236,78 @@ function ProjectTableRow({
         </div>
       </td>
       <td className="px-3 py-2.5 text-12 whitespace-nowrap text-secondary">{projectDueDate(project.target_date)}</td>
+      <td className="px-3 py-2.5">
+        <Menu>
+          <MenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={`Actions for ${project.name}`}
+                className="rounded p-1.5 hover:bg-layer-1-hover"
+              >
+                <MoreHorizontal aria-hidden="true" className="size-4" />
+              </button>
+            }
+          />
+          <MenuContent align="end" sizing="auto">
+            {project.member_role ? (
+              <MenuItem
+                label="Open Project"
+                icon={<ExternalLink className="size-4" />}
+                render={<Link href={projectPath} />}
+              />
+            ) : (
+              <MenuItem
+                label="Join project"
+                icon={<ExternalLink className="size-4" />}
+                onClick={() => onJoin({ project, organization })}
+              />
+            )}
+            <MenuItem
+              label="Share"
+              icon={<Share2 className="size-4" />}
+              onClick={() => {
+                void copyUrlToClipboard(projectPath).then(
+                  () =>
+                    setToast({ type: "success", title: "Link copied", message: "Project link copied to clipboard." }),
+                  () => setToast({ type: "error", title: "Error", message: "Could not copy the project link." })
+                );
+              }}
+            />
+            <MenuItem label="Duplicate (unavailable)" icon={<Copy className="size-4" />} disabled />
+            {canManage && (
+              <>
+                <MenuItem label="Archive" icon={<Archive className="size-4" />} onClick={() => setArchiving(true)} />
+                <MenuSeparator />
+                <MenuItem
+                  variant="danger"
+                  label="Delete"
+                  icon={<Trash2 className="size-4" />}
+                  onClick={() => setDeleting(true)}
+                />
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+        {archiving && (
+          <ArchiveRestoreProjectModal
+            workspaceSlug={organization.slug}
+            projectId={project.id}
+            isOpen
+            onClose={() => setArchiving(false)}
+            archive
+            redirectOnSuccess={false}
+          />
+        )}
+        {deleting && (
+          <DeleteProjectModal
+            workspaceSlug={organization.slug}
+            project={project}
+            isOpen
+            onClose={() => setDeleting(false)}
+          />
+        )}
+      </td>
     </tr>
   );
 }
@@ -266,12 +347,15 @@ function ProjectsTable({
           <th scope="col" className="px-3 py-2.5 font-medium">
             Due date
           </th>
+          <th scope="col" className="px-3 py-2.5 font-medium">
+            Actions
+          </th>
         </tr>
       </thead>
       <tbody>
         {isLoading && (
           <tr>
-            <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
+            <td colSpan={5} className="px-3 py-4 text-12 text-secondary">
               <span role="status">Loading projects...</span>
             </td>
           </tr>
@@ -280,7 +364,7 @@ function ProjectsTable({
           const organization = workspaces[failure.organizationId];
           return (
             <tr key={failure.organizationId}>
-              <td colSpan={4} className="px-3 py-4 text-12 text-danger-primary">
+              <td colSpan={5} className="px-3 py-4 text-12 text-danger-primary">
                 <span role="alert">
                   Could not load projects for {organization?.is_personal ? "Personal" : organization?.name}.{" "}
                   <button type="button" className="underline" onClick={onRetry}>
@@ -296,7 +380,7 @@ function ProjectsTable({
         ))}
         {!isLoading && hasData && !rows.length && failures.length === 0 && (
           <tr>
-            <td colSpan={4} className="px-3 py-4 text-12 text-secondary">
+            <td colSpan={5} className="px-3 py-4 text-12 text-secondary">
               {isFiltered ? "No matching projects." : "No projects yet."}
             </td>
           </tr>

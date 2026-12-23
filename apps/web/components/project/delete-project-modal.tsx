@@ -31,6 +31,7 @@ type DeleteProjectModal = {
   isOpen: boolean;
   project: IProject;
   onClose: () => void;
+  workspaceSlug?: string;
 };
 
 const defaultValues = {
@@ -39,12 +40,13 @@ const defaultValues = {
 };
 
 export function DeleteProjectModal(props: DeleteProjectModal) {
-  const { isOpen, project, onClose } = props;
+  const { isOpen, project, onClose, workspaceSlug: projectWorkspaceSlug } = props;
   // store hooks
   const { deleteProject } = useProject();
   // router
   const router = useAppRouter();
-  const { workspaceSlug, projectId } = useParams();
+  const { workspaceSlug: currentWorkspaceSlug, projectId } = useParams();
+  const workspaceSlug = projectWorkspaceSlug ?? currentWorkspaceSlug;
   // form info
   const {
     control,

@@ -15,9 +15,19 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   fetchDetails: vi.fn(),
   replace: vi.fn(),
+  copyUrl: vi.fn(),
+  toast: vi.fn(),
   pathname: "/team/projects/one/board",
   slug: "team",
   search: "",
+}));
+vi.mock("@plane/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@plane/utils")>()),
+  copyUrlToClipboard: mocks.copyUrl,
+}));
+vi.mock("@plane/blocks/toast", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@plane/blocks/toast")>()),
+  setToast: mocks.toast,
 }));
 vi.mock("@/hooks/store/use-workspace", () => ({
   useWorkspace: () => ({
@@ -48,6 +58,20 @@ vi.mock("@/components/project/join-project-modal", () => ({
     <div role="dialog" data-workspace={workspaceSlug}>
       Join {project.name}
     </div>
+  ),
+}));
+vi.mock("@/components/project/archive-restore-modal", () => ({
+  ArchiveRestoreProjectModal: ({ workspaceSlug, projectId }: { workspaceSlug: string; projectId: string }) => (
+    <dialog open data-workspace={workspaceSlug}>
+      Archive {projectId}
+    </dialog>
+  ),
+}));
+vi.mock("@/components/project/delete-project-modal", () => ({
+  DeleteProjectModal: ({ workspaceSlug, project }: { workspaceSlug: string; project: TProject }) => (
+    <dialog open data-workspace={workspaceSlug}>
+      Delete {project.name}
+    </dialog>
   ),
 }));
 vi.mock("@/components/projects/invite-collaborators-dialog", () => ({
@@ -111,6 +135,7 @@ beforeEach(() => {
   );
   Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   vi.clearAllMocks();
+  mocks.copyUrl.mockResolvedValue(undefined);
   mocks.slug = "team";
   mocks.pathname = "/team/projects/one/board";
   mocks.search = "";
@@ -228,6 +253,7 @@ it("shows projects from every organization in All Projects, retaining isolation 
     "Organisation",
     "Collaborators",
     "Due date",
+    "Actions",
   ]);
   expect(host.querySelector('[aria-label="Search projects"]')).toBeNull();
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Open search"]')!.click());
@@ -244,6 +270,70 @@ it("shows projects from every organization in All Projects, retaining isolation 
   expect(host.querySelector('[aria-label="Search projects"]')).toBeNull();
   expect(host.textContent).toContain("My Project");
   expect(host.querySelector('[aria-label="Open search"]')).not.toBeNull();
+});
+
+it("offers project actions using the project's organisation and permissions", async () => {
+  await render(<AllOrganizationProjects />);
+  const openActions = async (name: string) => {
+    await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Actions for ${name}"]`)!.click());
+    return document.querySelector<HTMLElement>('[role="menu"]')!;
+  };
+  let menu = await openActions("My Project");
+  expect(menu.textContent).toContain("Open Project");
+  expect(menu.querySelector('a[href="/personal/projects/own/board/"]')).not.toBeNull();
+  expect(menu.textContent).toContain("Share");
+  expect(menu.textContent).toContain("Duplicate (unavailable)");
+  expect(menu.textContent).toContain("Archive");
+  const deleteItem = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "Delete"
+  )!;
+  await act(async () => deleteItem.click());
+  expect(host.querySelector("dialog")?.getAttribute("data-workspace")).toBe("personal");
+  expect(host.querySelector("dialog")?.textContent).toBe("Delete My Project");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Actions for Guest Project"]')!.click());
+  menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.textContent).not.toContain("Archive");
+  expect(menu.textContent).not.toContain("Delete");
+});
+
+it("opens archive confirmation in the project's organisation and offers joining unjoined projects", async () => {
+  await render(<AllOrganizationProjects />);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Actions for My Project"]')!.click());
+  const archive = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "Archive"
+  )!;
+  await act(async () => archive.click());
+  expect(host.querySelector("dialog")?.getAttribute("data-workspace")).toBe("personal");
+  expect(host.querySelector("dialog")?.textContent).toBe("Archive own");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Actions for Unjoined"]')!.click());
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.textContent).toContain("Join project");
+  expect(menu.textContent).not.toContain("Archive");
+  expect(menu.textContent).not.toContain("Delete");
+  const join = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "Join project"
+  )!;
+  await act(async () => join.click());
+  expect(
+    [...host.querySelectorAll('[role="dialog"]')].some((item) => item.textContent?.includes("Join Unjoined"))
+  ).toBe(true);
+});
+
+it("shares the correct organisation's project link and reports clipboard failures", async () => {
+  await render(<AllOrganizationProjects />);
+  const share = async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Actions for My Project"]')!.click());
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (node) => node.textContent === "Share"
+    )!;
+    await act(async () => item.click());
+  };
+  await share();
+  expect(mocks.copyUrl).toHaveBeenCalledWith("/personal/projects/own/board");
+  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
+  mocks.copyUrl.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+  await share();
+  expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({ type: "error" }));
 });
 
 it("opens the join dialog for unjoined projects in their own organisation", async () => {

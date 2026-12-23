@@ -29,10 +29,11 @@ type Props = {
   isOpen: boolean;
   onClose: () => void;
   archive: boolean;
+  redirectOnSuccess?: boolean;
 };
 
 export function ArchiveRestoreProjectModal(props: Props) {
-  const { workspaceSlug, projectId, isOpen, onClose, archive } = props;
+  const { workspaceSlug, projectId, isOpen, onClose, archive, redirectOnSuccess = true } = props;
   // router
   const router = useAppRouter();
   // states
@@ -58,7 +59,7 @@ export function ArchiveRestoreProjectModal(props: Props) {
           message: `${projectDetails.name} has been archived successfully`,
         });
         onClose();
-        router.push(`/${workspaceSlug}/projects/`);
+        if (redirectOnSuccess) router.push(`/${workspaceSlug}/projects/`);
         return;
       })
       .catch(() =>
@@ -81,7 +82,7 @@ export function ArchiveRestoreProjectModal(props: Props) {
           message: `You can find ${projectDetails.name} in your projects.`,
         });
         onClose();
-        router.push(`/${workspaceSlug}/projects/`);
+        if (redirectOnSuccess) router.push(`/${workspaceSlug}/projects/`);
         return;
       })
       .catch(() =>
