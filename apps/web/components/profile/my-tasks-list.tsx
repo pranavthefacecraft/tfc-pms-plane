@@ -209,7 +209,7 @@ export function MyTasksList({
   const groups = TASK_DATE_GROUPS.map(({ id, label, title }) => ({ id, label, title, tasks: byGroup.get(id) ?? [] }));
   return (
     <>
-      <div className="w-full overflow-x-auto">
+      <div role="region" aria-label="My Tasks table" tabIndex={0} className="horizontal-scrollbar scrollbar-sm w-full">
         <table
           className="w-full min-w-[1050px] table-fixed text-left text-13"
           onDragLeave={(event) => {
@@ -217,7 +217,7 @@ export function MyTasksList({
               setDropTarget(null);
           }}
         >
-          <thead className="bg-[#EAF2FF] text-10 text-[#536987] uppercase dark:bg-layer-1 dark:text-secondary">
+          <thead className="bg-[#EAF2FF] text-[14px] text-[#135DDD] uppercase dark:bg-layer-1">
             <tr>
               <th className="w-[32%] px-3 py-3 font-medium">Name</th>
               <th className="w-[10%] px-2 py-3 font-medium">Due date</th>
@@ -279,7 +279,7 @@ export function MyTasksList({
                 group.tasks.map((task, index) => (
                   <Fragment key={task.key}>
                     <tr
-                      className={`border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover ${
+                      className={`group/task border-b border-subtle bg-surface-1 hover:bg-layer-transparent-hover ${
                         dropTarget?.type === "task" && dropTarget.key === task.key
                           ? dropTarget.edge === "before"
                             ? "shadow-[inset_0_2px_0_#135DDD]"
@@ -372,7 +372,7 @@ export function MyTasksList({
                               setDropTarget(null);
                             }}
                           >
-                            <GripVertical className="size-3.5" />
+                            <GripVertical className="size-3.5 opacity-0 group-focus-within/task:opacity-100 group-hover/task:opacity-100 [@media(hover:none)]:opacity-100" />
                           </button>
                           <MyTaskExpand
                             task={task}

@@ -306,6 +306,14 @@ async function dragListItem(source: string, target: Element | null) {
   await dispatch(target, "drop");
 }
 
+it("provides a keyboard-focusable region for the task table", async () => {
+  await render();
+  const region = host.querySelector<HTMLElement>('[role="region"][aria-label="My Tasks table"]');
+  expect(region?.querySelector("table")).not.toBeNull();
+  region?.focus();
+  expect(document.activeElement).toBe(region);
+});
+
 it("reorders tasks privately within a group and disables drag when sorting", async () => {
   state.personal.mockResolvedValue([{ ...personal, target_date: project.target_date }]);
   await render();
