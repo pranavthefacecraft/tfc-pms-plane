@@ -12,6 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@makeplane/propel/components/menu";
+import { Calendar } from "@makeplane/propel/components/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
 import { sortTasks, SortMenu } from "@/components/common/task-sort";
 import { TaskSearch } from "@/components/common/task-search";
 import type { TCalendarView, TOverviewTask } from "./activity-overview.helpers";
@@ -29,6 +31,7 @@ type TaskSectionProps = {
 
 const panelClass = "rounded-xl border border-[#E2E6EF] bg-surface-1 dark:border-subtle";
 const panelPadding = "p-4 sm:p-5";
+const calendarViews = ["day", "week", "month"] as const;
 const activitySortOptions = [
   { value: "default", label: "Default order" },
   { value: "due-asc", label: "Due / time (earliest first)" },
@@ -401,9 +404,7 @@ function CalendarDay({
       aria-label={format(day, "EEEE, d MMMM yyyy")}
       className={`min-w-0 border-r border-b border-[#E8EDF5] p-2 dark:border-subtle ${view === "month" ? "min-h-36" : "min-h-56"} ${key === today ? "bg-[#F7FAFF] dark:bg-layer-1" : ""}`}
     >
-      <p className={`mb-2 text-12 font-medium ${key === today ? "text-[#135DDD]" : "text-secondary"}`}>
-        {format(day, "EEE d")}
-      </p>
+      <p className="mb-2 text-12 font-bold text-[#135DDD]">{format(day, "EEE d")}</p>
       <div className="flex flex-col gap-2">
         {visible.map((task) => (
           <CalendarTask key={task.key} task={task} onOpen={onOpenTask} workspaceName={workspaceName} />
@@ -488,6 +489,7 @@ export function ActivityCalendar({
   onOpenTask,
   onNavigate,
   onToday,
+  onDateChange,
   onViewChange,
   createAction,
   disabled = false,
@@ -499,12 +501,15 @@ export function ActivityCalendar({
   today: string;
   onNavigate: (direction: -1 | 1) => void;
   onToday: () => void;
+  onDateChange: (date: Date) => void;
   onViewChange: (view: TCalendarView) => void;
   createAction?: ReactNode;
   disabled?: boolean;
   workspaceName: string;
   todayTasks: TOverviewTask[];
 } & TaskSectionProps) {
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [hoveredView, setHoveredView] = useState<TCalendarView | null>(null);
   return (
     <section aria-labelledby="activity-calendar-title" className={`${panelClass} ${panelPadding}`}>
       {disabled && (
@@ -523,48 +528,88 @@ export function ActivityCalendar({
           </h2>
           {createAction}
         </div>
-        <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="my-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               aria-label="Previous period"
-              className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
+              className="flex size-8 items-center justify-center rounded-md border border-[#D9E5FF] text-[#135DDD] hover:bg-[#EAF2FF]"
               onClick={() => onNavigate(-1)}
             >
               <ChevronLeft className="size-4" />
             </button>
-            <span
-              aria-live="polite"
-              className="min-w-32 rounded border border-subtle px-3 py-1.5 text-center text-12 text-secondary"
-            >
-              {view === "week"
-                ? `${format(days[0], isSameYear(days[0], days[days.length - 1]) ? "MMM d" : "MMM d, yyyy")}–${format(days[days.length - 1], isSameMonth(days[0], days[days.length - 1]) ? "d, yyyy" : "MMM d, yyyy")}`
-                : format(anchor, view === "day" ? "d MMMM yyyy" : "MMMM yyyy")}
-            </span>
+            <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+              <PopoverTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Choose calendar date"
+                    aria-live="polite"
+                    className="min-w-36 cursor-pointer rounded-md border border-[#D9E5FF] px-3 py-1.5 text-center text-12 font-bold text-[#135DDD] hover:bg-[#EAF2FF]"
+                  />
+                }
+              >
+                {view === "week"
+                  ? `${format(days[0], isSameYear(days[0], days[days.length - 1]) ? "MMM d" : "MMM d, yyyy")}–${format(days[days.length - 1], isSameMonth(days[0], days[days.length - 1]) ? "d, yyyy" : "MMM d, yyyy")}`
+                  : format(anchor, view === "day" ? "d MMMM yyyy" : "MMMM yyyy")}
+              </PopoverTrigger>
+              <PopoverContent variant="text" side="bottom" align="start" aria-label="Choose calendar date">
+                <Calendar
+                  mode="single"
+                  selected={anchor}
+                  defaultMonth={anchor}
+                  weekStartsOn={1}
+                  showOutsideDays
+                  onSelect={(date) => {
+                    if (!date) return;
+                    onDateChange(date);
+                    setDatePickerOpen(false);
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
             <button
               type="button"
               aria-label="Next period"
-              className="rounded border border-subtle p-1.5 hover:bg-layer-1-hover"
+              className="flex size-8 items-center justify-center rounded-md border border-[#D9E5FF] text-[#135DDD] hover:bg-[#EAF2FF]"
               onClick={() => onNavigate(1)}
             >
               <ChevronRight className="size-4" />
             </button>
             <button
               type="button"
-              className="rounded border border-subtle px-3 py-1.5 text-12 hover:bg-layer-1-hover"
+              className="rounded-md border border-[#D9E5FF] px-3 py-1.5 text-12 font-medium text-[#135DDD] hover:bg-[#EAF2FF]"
               onClick={onToday}
             >
               Today
             </button>
           </div>
-          <div role="group" aria-label="Calendar view" className="flex rounded-lg bg-layer-1 p-1">
-            {(["day", "week", "month"] as const).map((option) => (
+          <div
+            role="group"
+            aria-label="Calendar view"
+            className="relative flex rounded-lg bg-[#EAF2FF] p-1"
+            onMouseLeave={() => setHoveredView(null)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setHoveredView(null);
+            }}
+          >
+            <span
+              aria-hidden="true"
+              data-calendar-hover
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-md bg-white transition-transform duration-200 ease-out motion-reduce:transition-none"
+              style={{
+                transform: `translateX(${calendarViews.indexOf(hoveredView ?? view) * 100}%)`,
+              }}
+            />
+            {calendarViews.map((option) => (
               <button
                 key={option}
                 type="button"
                 aria-pressed={view === option}
                 onClick={() => onViewChange(option)}
-                className={`rounded-md px-4 py-1 text-12 ${view === option ? "shadow-sm bg-surface-1 font-medium text-primary" : "text-secondary hover:text-primary"}`}
+                onMouseEnter={() => setHoveredView(option)}
+                onFocus={() => setHoveredView(option)}
+                className={`relative z-10 w-20 cursor-pointer rounded-md py-1 text-12 hover:text-[#135DDD] focus-visible:outline-2 focus-visible:outline-[#135DDD] ${view === option ? "font-medium text-[#135DDD]" : "text-secondary"}`}
               >
                 {option[0].toUpperCase() + option.slice(1)}
               </button>

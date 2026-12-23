@@ -289,7 +289,7 @@ it("renders the Figma sections and genuine empty states", async () => {
   await render();
   expect(host.textContent).not.toContain("Overview");
   expect(button("Add task")).toBeUndefined();
-  expect(button("New schedule")?.getAttribute("data-schedule-date")).toBe("2026-10-30");
+  expect(button("Add Schedule")?.getAttribute("data-schedule-date")).toBe("2026-10-30");
   expect(host.textContent).toContain("Today's Activity");
   expect(host.textContent).toContain("Let's Get Started");
   expect(host.textContent).toContain("No schedule yet");
@@ -308,7 +308,7 @@ it("shows getting-started actions whenever today's activity is empty", async () 
   expect(host.querySelector("dialog")?.textContent).toContain("Create project dialog");
   await act(() => button("Close")?.click());
   expect(host.querySelector("dialog")).toBeNull();
-  expect(button("New schedule")).toBeDefined();
+  expect(button("Add Schedule")).toBeDefined();
 });
 
 it("shows getting-started actions even when future tasks exist", async () => {
@@ -341,10 +341,10 @@ it("disables the calendar only while there are no tasks and re-enables it after 
     "Calendar is unavailable when there are no tasks today or in the displayed period."
   );
   expect(calendar.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.matches(":disabled")).toBe(true);
-  expect(button("New schedule")?.matches(":disabled")).toBe(true);
+  expect(button("Add Schedule")?.matches(":disabled")).toBe(true);
   await act(() => button("Simulate task saved")?.click());
   expect(controls.disabled).toBe(false);
-  expect(button("New schedule")?.matches(":disabled")).toBe(false);
+  expect(button("Add Schedule")?.matches(":disabled")).toBe(false);
   await act(() => button("Simulate task removed")?.click());
   expect(controls.disabled).toBe(true);
 });
@@ -885,6 +885,19 @@ it("navigates periods, resets Today and switches to a full month grid", async ()
   state.personal.mockResolvedValue([personal]);
   await render();
   expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Oct 26–Nov 1, 2026");
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  const period = calendar.querySelector<HTMLElement>('[aria-live="polite"]')!;
+  expect(period.classList.contains("text-[#135DDD]")).toBe(true);
+  expect(period.classList.contains("font-bold")).toBe(true);
+  for (const arrow of calendar.querySelectorAll('[aria-label$="period"]')) {
+    expect(arrow.classList.contains("text-[#135DDD]")).toBe(true);
+    expect(arrow.classList.contains("hover:bg-[#EAF2FF]")).toBe(true);
+  }
+  expect(calendar.querySelector("[data-calendar-hover]")?.classList.contains("bg-white")).toBe(true);
+  for (const date of calendar.querySelectorAll('[aria-label$="2026"] > p')) {
+    expect(date.classList.contains("font-bold")).toBe(true);
+    expect(date.classList.contains("text-[#135DDD]")).toBe(true);
+  }
   await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.click());
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-11-02", "2026-11-08");
   expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("Nov 2–8, 2026");
@@ -902,6 +915,50 @@ it("navigates periods, resets Today and switches to a full month grid", async ()
   );
   expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("30 October 2026");
   expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe("Day");
+  const selection = calendar.querySelector<HTMLElement>('[aria-label="Calendar view"] > span')!;
+  expect(selection.classList.contains("bg-white")).toBe(true);
+  expect(selection.style.transform).toBe("translateX(0%)");
+});
+
+it.each([
+  ["Day", "2026-10-15", "2026-10-15"],
+  ["Week", "2026-10-12", "2026-10-18"],
+  ["Month", "2026-09-28", "2026-11-01"],
+])("jumps to a selected date while retaining %s view", async (view, start, end) => {
+  state.personal.mockResolvedValue([personal]);
+  await render();
+  await act(() => button(view)?.click());
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Choose calendar date"]')?.click());
+  const popup = document.querySelector('[role="dialog"][aria-label="Choose calendar date"]')!;
+  expect(popup).not.toBeNull();
+  const date = popup.querySelector<HTMLButtonElement>('[data-day="2026-10-15"] button')!;
+  expect(date).not.toBeNull();
+  await act(() => date.click());
+  expect(host.querySelector('[aria-label="Choose calendar date"]')?.getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector('[aria-pressed="true"]')?.textContent).toBe(view);
+  expect(state.schedule).toHaveBeenCalledWith("team", start, end);
+});
+
+it("slides the hover highlight without changing the selected calendar view", async () => {
+  state.personal.mockResolvedValue([personal]);
+  await render();
+  const group = host.querySelector('[aria-label="Calendar view"]')!;
+  const highlight = group.querySelector<HTMLElement>("[data-calendar-hover]")!;
+  expect(group.querySelectorAll("span")).toHaveLength(1);
+  expect(highlight.classList.contains("bg-white")).toBe(true);
+  expect(highlight.style.transform).toBe("translateX(100%)");
+  const hover = async (label: string, index: number) => {
+    await act(() => button(label)?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(highlight.style.transform).toBe(`translateX(${index * 100}%)`);
+    expect(group.querySelector('[aria-pressed="true"]')?.textContent).toBe("Week");
+  };
+  await hover("Day", 0);
+  await hover("Week", 1);
+  await hover("Month", 2);
+  await act(() => button("Month")?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: host })));
+  expect(highlight.style.transform).toBe("translateX(100%)");
+  await act(() => button("Day")?.focus());
+  expect(highlight.style.transform).toBe("translateX(0%)");
 });
 
 it("includes both years when the displayed week crosses a year boundary", async () => {
@@ -951,7 +1008,7 @@ it("does not fetch private tasks or offer creation to guests", async () => {
   await render();
   expect(state.personal).not.toHaveBeenCalled();
   expect(button("Add task")).toBeUndefined();
-  expect(button("New schedule")).toBeUndefined();
+  expect(button("Add Schedule")).toBeUndefined();
   expect(host.textContent).toContain("No Activity Yet");
 });
 
@@ -981,7 +1038,7 @@ it("navigates day view one date at a time and returns to today", async () => {
   expect(state.schedule).toHaveBeenCalledWith("team", "2026-10-31", "2026-10-31");
   await act(() => button("Today")?.click());
   expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe("30 October 2026");
-  expect(button("New schedule")).toBeDefined();
+  expect(button("Add Schedule")).toBeDefined();
 });
 
 it("collapses crowded calendar days with a working more/fewer control", async () => {

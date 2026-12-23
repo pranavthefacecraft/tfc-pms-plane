@@ -260,9 +260,9 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
             <ProfileCreateTaskButton
               workspaceSlug={creationSlug}
               userId={user.id}
-              label="New schedule"
+              label="Add Schedule"
               scheduleDate={today}
-              className="rounded-full! bg-[#135DDD]!"
+              className="h-7! rounded-full! bg-[#135DDD]! px-5! text-12! [&_svg]:hidden"
             />
           ) : undefined
         }
@@ -281,6 +281,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
           setView("day");
         }}
         onViewChange={setView}
+        onDateChange={setAnchor}
       />
       {createProjectOpen && creationSlug && (
         <CreateProjectModal isOpen workspaceSlug={creationSlug} onClose={() => setCreateProjectOpen(false)} />
