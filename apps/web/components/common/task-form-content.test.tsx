@@ -37,7 +37,7 @@ function Form({ presentation }: { presentation: TTaskFormPresentation }) {
   );
 }
 
-it("renders an accessible, responsive right-side panel without a backdrop", async () => {
+it("renders an accessible, responsive right-side panel with a dark backdrop", async () => {
   await act(() => root.render(<Form presentation="side-panel" />));
   const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
   expect(panel).not.toBeNull();
@@ -48,9 +48,27 @@ it("renders an accessible, responsive right-side panel without a backdrop", asyn
   expect(panel.classList.contains("overflow-y-auto")).toBe(true);
   expect(panel.getAttribute("aria-modal")).not.toBe("true");
   expect(document.getElementById(panel.getAttribute("aria-labelledby")!)?.textContent).toBe("Add task");
-  expect(document.querySelector('[data-slot="dialog-backdrop"]')).toBeNull();
+  const backdrop = document.querySelector<HTMLElement>('[aria-hidden="true"].pointer-events-auto');
+  expect(backdrop?.classList.contains("bg-[#0c1421]/40")).toBe(true);
+  expect(backdrop?.classList.contains("fixed")).toBe(true);
   await act(() => panel.querySelector("button")?.click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[aria-hidden="true"].pointer-events-auto')).toBeNull();
+});
+
+it("limits the side-panel backdrop to the project content when available", async () => {
+  const projectPortal = document.createElement("div");
+  projectPortal.id = "project-task-details-portal";
+  document.body.append(projectPortal);
+  try {
+    await act(() => root.render(<Form presentation="side-panel" />));
+    const backdrop = projectPortal.querySelector<HTMLElement>('[aria-hidden="true"]');
+    expect(backdrop?.classList.contains("bg-[#0c1421]/40")).toBe(true);
+    expect(backdrop?.classList.contains("absolute")).toBe(true);
+    expect(backdrop?.classList.contains("pointer-events-auto")).toBe(true);
+  } finally {
+    projectPortal.remove();
+  }
 });
 
 it("dismisses the side panel with Escape", async () => {

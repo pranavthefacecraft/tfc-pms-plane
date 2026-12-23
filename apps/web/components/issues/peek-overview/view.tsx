@@ -151,8 +151,8 @@ export const IssueView = observer(function IssueView(props: IIssueView) {
 
   const content = (
     <div className="w-full text-body-sm-regular">
-      {issueId && showBackdrop && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/12" />
+      {issueId && showBackdrop && !isEditIssueModalOpen && (
+        <div aria-hidden="true" className="pointer-events-auto absolute inset-0 bg-[#0c1421]/40" />
       )}
       {issueId && (
         <div

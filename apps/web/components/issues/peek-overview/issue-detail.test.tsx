@@ -18,12 +18,13 @@ const mocks = vi.hoisted(() => ({
   properties: vi.fn(),
   attachment: vi.fn(),
   fields: vi.fn(),
+  setPeekIssue: vi.fn(),
 }));
 
 vi.mock("mobx-react", () => ({ observer: (component: unknown) => component }));
 vi.mock("@plane/i18n", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/hooks/store/use-issue-detail", () => ({
-  useIssueDetail: () => ({ issue: { getIssueById: () => mocks.issue } }),
+  useIssueDetail: () => ({ issue: { getIssueById: () => mocks.issue }, setPeekIssue: mocks.setPeekIssue }),
 }));
 vi.mock("@/hooks/store/use-member", () => ({ useMember: () => ({ getUserDetails: vi.fn() }) }));
 vi.mock("@/hooks/store/use-project", () => ({
@@ -78,10 +79,21 @@ vi.mock("../issue-detail-widgets/attachments/quick-action-button", () => ({
 vi.mock("./error", () => ({ IssuePeekOverviewError: () => null }));
 vi.mock("./loader", () => ({ IssuePeekOverviewLoader: () => null }));
 vi.mock("./header", () => ({
-  IssuePeekOverviewHeader: ({ setPeekMode }: { setPeekMode: (mode: string) => void }) => (
-    <button type="button" onClick={() => setPeekMode("modal")}>
-      Switch to modal
-    </button>
+  IssuePeekOverviewHeader: ({
+    setPeekMode,
+    toggleEditIssueModal,
+  }: {
+    setPeekMode: (mode: string) => void;
+    toggleEditIssueModal: (open: boolean) => void;
+  }) => (
+    <>
+      <button type="button" onClick={() => setPeekMode("modal")}>
+        Switch to modal
+      </button>
+      <button type="button" onClick={() => toggleEditIssueModal(true)}>
+        Edit task
+      </button>
+    </>
   ),
 }));
 vi.mock("../title-input", () => ({ IssueTitleInput: () => <div>Title</div> }));
@@ -226,7 +238,9 @@ describe("task preview properties placement", () => {
         )
       );
       const switchMode = projectPortal.querySelector("button")!;
-      expect(projectPortal.querySelector('[aria-hidden="true"]')).not.toBeNull();
+      const backdrop = projectPortal.querySelector<HTMLElement>('[aria-hidden="true"]');
+      expect(backdrop?.classList.contains("bg-[#0c1421]/40")).toBe(true);
+      expect(backdrop?.classList.contains("pointer-events-auto")).toBe(true);
       expect(fullScreenPortal.childElementCount).toBe(0);
 
       await act(() => switchMode.click());
@@ -235,6 +249,62 @@ describe("task preview properties placement", () => {
     } finally {
       projectPortal.remove();
       fullScreenPortal.remove();
+    }
+  });
+
+  it("does not stack the preview backdrop under an edit panel", async () => {
+    const projectPortal = document.createElement("div");
+    projectPortal.id = "project-task-details-portal";
+    host.before(projectPortal);
+    try {
+      await act(() =>
+        root.render(
+          <MemoryRouter>
+            <IssueView
+              workspaceSlug="workspace"
+              projectId="project"
+              issueId="task"
+              issueOperations={operations}
+              is_archived={false}
+            />
+          </MemoryRouter>
+        )
+      );
+      expect(projectPortal.querySelector('[aria-hidden="true"]')).not.toBeNull();
+      const edit = [...projectPortal.querySelectorAll("button")].find((button) => button.textContent === "Edit task")!;
+      await act(() => edit.click());
+      expect(projectPortal.querySelector('[aria-hidden="true"]')).toBeNull();
+    } finally {
+      projectPortal.remove();
+    }
+  });
+
+  it("still closes the task preview when the backdrop is pressed", async () => {
+    const projectPortal = document.createElement("div");
+    projectPortal.id = "project-task-details-portal";
+    host.before(projectPortal);
+    try {
+      await act(() =>
+        root.render(
+          <MemoryRouter>
+            <IssueView
+              workspaceSlug="workspace"
+              projectId="project"
+              issueId="task"
+              issueOperations={operations}
+              is_archived={false}
+            />
+          </MemoryRouter>
+        )
+      );
+      await act(() => {
+        projectPortal
+          .querySelector('[aria-hidden="true"]')
+          ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      });
+      expect(mocks.setPeekIssue).toHaveBeenCalledWith(undefined);
+    } finally {
+      projectPortal.remove();
     }
   });
 
