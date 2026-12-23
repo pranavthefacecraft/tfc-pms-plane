@@ -521,6 +521,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
             projectId={editing.project.project_id}
             issueId={editing.project.id}
             onClose={closeEditing}
+            dismissOnOutsideClick
           />
         )}
         {editing?.personal && (
@@ -530,6 +531,7 @@ export const MyTasksPage = observer(function MyTasksPage({ workspaceSlug }: { wo
             task={editing.personal}
             presentation="side-panel"
             onClose={closeEditing}
+            dismissOnOutsideClick
             onSaved={() =>
               void allTasks
                 .refresh(editing.organization.slug)

@@ -75,10 +75,11 @@ type Props = {
   projectId: string;
   issueId: string;
   onClose: () => void;
+  dismissOnOutsideClick?: boolean;
 };
 
 export function EditTaskPanel(props: Props) {
-  const { slug, projectId, issueId, onClose } = props;
+  const { slug, projectId, issueId, onClose, dismissOnOutsideClick = false } = props;
   const {
     issue: { fetchIssue },
   } = useIssueDetail();
@@ -92,7 +93,11 @@ export function EditTaskPanel(props: Props) {
 
   return (
     <Dialog open modal={false} disablePointerDismissal onOpenChange={(open) => !open && onClose()}>
-      <TaskFormContent size="md" presentation="side-panel">
+      <TaskFormContent
+        size="md"
+        presentation="side-panel"
+        onBackdropClick={dismissOnOutsideClick ? onClose : undefined}
+      >
         <div className="space-y-3 p-5">
           <DialogTitle>Edit Task</DialogTitle>
           {task.error ? (
@@ -119,6 +124,7 @@ function EditTaskForm({
   projectId,
   issueId,
   onClose,
+  dismissOnOutsideClick = false,
   task,
 }: Props & { task: Awaited<ReturnType<typeof loadTask>> }) {
   const [initial] = useState(() => task);
@@ -160,6 +166,7 @@ function EditTaskForm({
   return (
     <NewTaskPanel
       workspaceSlug={slug}
+      dismissOnOutsideClick={dismissOnOutsideClick}
       defaults={defaults}
       projectLocked
       onClose={onClose}

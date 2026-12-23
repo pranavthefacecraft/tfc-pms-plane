@@ -341,7 +341,18 @@ export function MyTasksList({
                         else void dropSubtask(source, task, null, []);
                       }}
                     >
-                      <td className="px-3 py-2">
+                      <td
+                        className="cursor-pointer px-3 py-2"
+                        onClick={(event) => {
+                          if (
+                            event.target instanceof Element &&
+                            event.target.closest("button, input, a, select, textarea, [role='button']")
+                          ) {
+                            return;
+                          }
+                          onOpen(task);
+                        }}
+                      >
                         <div className="flex min-w-0 items-center gap-2">
                           <button
                             type="button"

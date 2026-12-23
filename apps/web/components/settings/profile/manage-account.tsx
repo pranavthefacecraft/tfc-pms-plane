@@ -9,10 +9,12 @@ import type { FormEvent, ReactNode } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
 import useSWR from "swr";
-import { Building2, Plus, UserRound, X } from "lucide-react";
+import { Building2, Plus, SquarePen, UserRound, X } from "lucide-react";
 import { Button } from "@makeplane/propel/components/button";
 import { Dialog, DialogContent, DialogTitle } from "@makeplane/propel/components/dialog";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@makeplane/propel/components/menu";
 import { setToast } from "@plane/blocks/toast";
+import { EUserPermissions } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import type { IUser, IUserEmailNotificationSettings, TUserProfile } from "@plane/types";
 import { getFileURL } from "@plane/utils";
@@ -32,7 +34,7 @@ import { ProfileSettingsLanguageAndTimezonePreferencesList } from "@/components/
 import { SecurityProfileSettings } from "@/components/settings/profile/content/pages/security";
 import { ProjectShell } from "@/components/workspace/project-shell";
 import { AddOrganizationDialog } from "@/components/workspace/sidebar/add-organization-dialog";
-import { useUser, useUserPermissions, useUserProfile } from "@/hooks/store/user";
+import { useUser, useUserPermissions, useUserProfile, useUserSettings } from "@/hooks/store/user";
 import { useInstance } from "@/hooks/store/use-instance";
 import { useMember } from "@/hooks/store/use-member";
 import { useWorkspace } from "@/hooks/store/use-workspace";
@@ -455,28 +457,73 @@ const PreferencesCard = observer(function PreferencesCard() {
 });
 
 const OrganizationsCard = observer(function OrganizationsCard() {
-  const { workspaces } = useWorkspace();
+  const { workspaces, currentWorkspace } = useWorkspace();
+  const { data: userSettings } = useUserSettings();
   const { config } = useInstance();
   const [open, setOpen] = useState(false);
+  const organizations = orderedOrganizations(workspaces);
+  const current =
+    organizations.find((workspace) => workspace.slug === currentWorkspace?.slug) ??
+    organizations.find((workspace) => workspace.slug === userSettings?.workspace?.last_workspace_slug) ??
+    organizations.find((workspace) => workspace.slug === userSettings?.workspace?.fallback_workspace_slug) ??
+    organizations[0];
+  const canManage = current && [EUserPermissions.ADMIN, EUserPermissions.MEMBER].includes(current.role);
   return (
     <AccountCard title="Organisations" description="Organisations you own or belong to.">
-      <ul className="mt-3 space-y-1">
-        {orderedOrganizations(workspaces).map((workspace) => (
-          <li key={workspace.id}>
-            <Link
-              href={`/${workspace.slug}`}
-              className="flex items-center gap-2 rounded-md py-2 text-13 hover:text-[#135DDD]"
-            >
-              {workspace.is_personal ? (
-                <UserRound className="size-4 text-[#B85A2A]" />
-              ) : (
-                <Building2 className="size-4 text-[#8B5CF6]" />
-              )}
-              {workspace.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-3 flex items-start justify-between gap-4">
+        <ul className="min-w-0 space-y-1">
+          {organizations.map((workspace) => (
+            <li key={workspace.id}>
+              <Link
+                href={`/${workspace.slug}`}
+                className="flex items-center gap-2 rounded-md py-2 text-13 hover:text-[#135DDD]"
+              >
+                {workspace.is_personal ? (
+                  <UserRound className="size-4 text-[#B85A2A]" />
+                ) : (
+                  <Building2 className="size-4 text-[#8B5CF6]" />
+                )}
+                {workspace.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {current && (
+          <Menu>
+            <MenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`Manage ${current.name}`}
+                  title={`Manage ${current.name}`}
+                  className="flex shrink-0 items-center gap-1 py-2 text-12 font-medium text-[#135DDD] underline"
+                >
+                  <SquarePen className="size-4" aria-hidden="true" />
+                  Manage
+                </button>
+              }
+            />
+            <MenuContent align="end" sizing="auto">
+              <MenuItem label="View Projects" render={<Link href={`/${current.slug}/projects`} />} />
+              <MenuItem
+                label="Manage Organisation"
+                disabled={!canManage}
+                render={canManage ? <Link href={`/${current.slug}/settings`} /> : undefined}
+              />
+              <MenuItem
+                label="Manage Teams"
+                disabled={!canManage}
+                render={canManage ? <Link href={`/${current.slug}/pms-settings/teammates`} /> : undefined}
+              />
+              <MenuItem
+                label="Manage People"
+                disabled={!canManage}
+                render={canManage ? <Link href={`/${current.slug}/settings/members`} /> : undefined}
+              />
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
       {!config?.is_workspace_creation_disabled && (
         <button
           type="button"

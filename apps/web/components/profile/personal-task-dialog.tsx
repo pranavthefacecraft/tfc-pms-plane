@@ -26,6 +26,7 @@ type Props = {
   onProjectTask?: (data: TPersonalTaskData) => void;
   canCreateProjectTask?: boolean;
   presentation?: TTaskFormPresentation;
+  dismissOnOutsideClick?: boolean;
 };
 
 const fieldClass = "w-full rounded border border-subtle bg-surface-1 px-3 py-2 text-13";
@@ -48,6 +49,7 @@ export function PersonalTaskDialog(props: Props) {
         }}
         onClose={props.onClose}
         onSaved={() => {}}
+        dismissOnOutsideClick={props.dismissOnOutsideClick}
         edit={{
           attachments: [],
           subtasks: [],

@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { SWRConfig } from "swr";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ManageAccountPage } from "./manage-account";
 import { WorkspaceNavigationContext } from "@/lib/workspace-navigation";
 
@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     user_timezone: "UTC",
   },
   profile: { role: "Manager", language: "en", start_of_the_week: 0, theme: { theme: "light" } },
+  settings: { workspace: { last_workspace_slug: "team", fallback_workspace_slug: "personal" } },
   workspaces: {
     team: { id: "team", slug: "team", name: "Team", is_personal: false, role: 20, created_at: "2026-01-01" },
     personal: {
@@ -67,6 +68,7 @@ vi.mock("@/hooks/store/user", () => ({
     fetchUserWorkspaceInfo: mocks.permissions,
     fetchUserProjectPermissions: mocks.permissions,
   }),
+  useUserSettings: () => ({ data: mocks.settings }),
 }));
 vi.mock("@/hooks/store/use-member", () => ({
   useMember: () => ({ workspace: { fetchWorkspaceMembers: mocks.permissions } }),
@@ -140,9 +142,25 @@ vi.mock("@/components/workspace/sidebar/add-organization-dialog", () => ({
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 
+beforeAll(() => {
+  Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+});
+afterAll(() => {
+  if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+  else Reflect.deleteProperty(Element.prototype, "getAnimations");
+});
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   vi.clearAllMocks();
   mocks.user = {
     id: "user-1",
@@ -153,6 +171,7 @@ beforeEach(() => {
     user_timezone: "UTC",
   };
   mocks.profile = { role: "Manager", language: "en", start_of_the_week: 0, theme: { theme: "light" } };
+  mocks.settings = { workspace: { last_workspace_slug: "team", fallback_workspace_slug: "personal" } };
   mocks.updateUser.mockImplementation(async (values: Partial<typeof mocks.user>) => Object.assign(mocks.user, values));
   mocks.updateProfile.mockImplementation(async (values: Partial<typeof mocks.profile>) =>
     Object.assign(mocks.profile, values)
@@ -223,6 +242,36 @@ it("shows account cards and organisations without the advanced profile form", as
   expect(host.querySelectorAll('select[aria-label="Time Zone"]')).toHaveLength(1);
 });
 
+it("offers management links for the current organisation", async () => {
+  await render();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Manage Team"]')!.click());
+  const menu = document.body.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.querySelector('a[href="/team/projects/"]')?.textContent).toContain("View Projects");
+  expect(menu.querySelector('a[href="/team/settings/"]')?.textContent).toContain("Manage Organisation");
+  expect(menu.querySelector('a[href="/team/pms-settings/teammates/"]')?.textContent).toContain("Manage Teams");
+  expect(menu.querySelector('a[href="/team/settings/members/"]')?.textContent).toContain("Manage People");
+});
+
+it("uses the available fallback organisation when the last one is unavailable", async () => {
+  mocks.settings.workspace.last_workspace_slug = "missing";
+  await render();
+  expect(host.querySelector('[aria-label="Manage Personal"]')).not.toBeNull();
+});
+
+it("keeps management actions unavailable to guests", async () => {
+  mocks.workspaces.team.role = 5;
+  try {
+    await render();
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Manage Team"]')!.click());
+    const menu = document.body.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.querySelector('a[href="/team/projects/"]')).not.toBeNull();
+    expect(menu.querySelectorAll('[role="menuitem"][aria-disabled="true"]')).toHaveLength(3);
+    expect(menu.querySelector('a[href="/team/settings/"]')).toBeNull();
+  } finally {
+    mocks.workspaces.team.role = 20;
+  }
+});
+
 it("keeps the password dialog open after failure and closes it after a successful update", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   await render();
@@ -244,7 +293,7 @@ it("keeps the password dialog open after failure and closes it after a successfu
     old_password: "OldPassword1!",
     new_password: "NewPassword1!",
   });
-  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull());
 });
 
 it("shows account deactivation and opens the confirmation dialog", async () => {

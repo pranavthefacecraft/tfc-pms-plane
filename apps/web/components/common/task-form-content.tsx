@@ -14,18 +14,23 @@ export function TaskFormContent({
   presentation = "dialog",
   size,
   children,
+  onBackdropClick,
 }: {
   presentation?: TTaskFormPresentation;
   size: "xs" | "sm" | "md" | "lg";
   children: ReactNode;
+  onBackdropClick?: () => void;
 }) {
   const projectPortal = useSyncExternalStore(subscribeToPortal, getProjectPortal, getServerPortal);
   if (presentation === "dialog") return <DialogContent size={size}>{children}</DialogContent>;
 
   const backdrop = (
-    <div
+    <button
+      type="button"
       aria-hidden="true"
+      tabIndex={-1}
       className={`pointer-events-auto inset-0 bg-[#0c1421]/40 ${projectPortal ? "absolute" : "fixed z-[29]"}`}
+      onClick={onBackdropClick}
     />
   );
 

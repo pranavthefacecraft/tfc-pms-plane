@@ -110,13 +110,21 @@ vi.mock("@/components/issues/issue-modal/edit-task-panel", () => ({
     projectId,
     issueId,
     onClose,
+    dismissOnOutsideClick,
   }: {
     slug: string;
     projectId: string;
     issueId: string;
     onClose: () => void;
+    dismissOnOutsideClick?: boolean;
   }) => (
-    <div role="dialog" data-workspace={slug} data-project={projectId} data-issue={issueId}>
+    <div
+      role="dialog"
+      data-workspace={slug}
+      data-project={projectId}
+      data-issue={issueId}
+      data-dismiss-on-outside-click={dismissOnOutsideClick}
+    >
       <button onClick={onClose}>Close editor</button>
     </div>
   ),
@@ -166,7 +174,11 @@ vi.mock("./create-task-button", () => ({
   ),
 }));
 vi.mock("./personal-task-dialog", () => ({
-  PersonalTaskDialog: ({ task }: { task: TPersonalTask }) => <div role="dialog">{task.name}</div>,
+  PersonalTaskDialog: ({ task, dismissOnOutsideClick }: { task: TPersonalTask; dismissOnOutsideClick?: boolean }) => (
+    <div role="dialog" data-dismiss-on-outside-click={dismissOnOutsideClick}>
+      {task.name}
+    </div>
+  ),
 }));
 const personal: TPersonalTask = {
   id: "private",
@@ -551,9 +563,30 @@ it("renders Figma columns and actual personal/project task data without legacy p
   expect(host.textContent).not.toContain("Summary");
   await click("Open details for Website Builder");
   expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-dismiss-on-outside-click")).toBe("true");
   await click("Close editor");
   await click("Open details for Buy supplies");
   expect(host.querySelector('[role="dialog"]')?.textContent).toBe("Buy supplies");
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-dismiss-on-outside-click")).toBe("true");
+});
+
+it("opens task details from empty name-cell space without hijacking title editing", async () => {
+  await render();
+  await click("Website Builder");
+  expect(host.querySelector('input[aria-label="Edit task name Website Builder"]')).not.toBeNull();
+  expect(state.peek).not.toHaveBeenCalled();
+  await act(() =>
+    host
+      .querySelector<HTMLInputElement>('input[aria-label="Edit task name Website Builder"]')
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  );
+
+  const taskCell = host
+    .querySelector<HTMLButtonElement>('[aria-label="Open details for Website Builder"]')
+    ?.closest("td");
+  expect(taskCell).not.toBeNull();
+  await act(async () => taskCell?.click());
+  expect(host.querySelector('[role="dialog"]')?.getAttribute("data-issue")).toBe("assigned");
 });
 
 async function editTaskName(name: string, value: string) {

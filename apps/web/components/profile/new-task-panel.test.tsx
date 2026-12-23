@@ -192,8 +192,11 @@ vi.mock("@/services/project", () => ({
 vi.mock("@/components/common/task-form-content", async () => {
   const { Dialog } = await import("@base-ui/react/dialog");
   return {
-    TaskFormContent: ({ children }: { children: ReactNode }) => (
+    TaskFormContent: ({ children, onBackdropClick }: { children: ReactNode; onBackdropClick?: () => void }) => (
       <Dialog.Portal container={host}>
+        {onBackdropClick && (
+          <button type="button" aria-label="Dismiss task panel from backdrop" onClick={onBackdropClick} />
+        )}
         <Dialog.Popup>{children}</Dialog.Popup>
       </Dialog.Portal>
     ),
@@ -364,11 +367,17 @@ async function chooseDependency(direction = "Blocked by") {
   );
 }
 
-async function renderEdit(slug = "team") {
+async function renderEdit(slug = "team", dismissOnOutsideClick = false) {
   await act(() =>
     root.render(
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-        <EditTaskPanel slug={slug} projectId="project" issueId="issue" onClose={state.close} />
+        <EditTaskPanel
+          slug={slug}
+          projectId="project"
+          issueId="issue"
+          onClose={state.close}
+          dismissOnOutsideClick={dismissOnOutsideClick}
+        />
       </SWRConfig>
     )
   );
@@ -412,6 +421,13 @@ it("prefills the shared task form and discards edits on cancel", async () => {
   expect(state.close).toHaveBeenCalledOnce();
   expect(state.update).not.toHaveBeenCalled();
   expect(state.issue).not.toHaveBeenCalled();
+});
+
+it("closes an editable task panel when the outside area is pressed if dismissal is enabled", async () => {
+  await renderEdit("team", true);
+  expect(host.querySelector('[aria-label="Dismiss task panel from backdrop"]')).not.toBeNull();
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Dismiss task panel from backdrop"]')?.click());
+  expect(state.close).toHaveBeenCalledOnce();
 });
 
 it("reports and retries a failure to load comments and activity", async () => {

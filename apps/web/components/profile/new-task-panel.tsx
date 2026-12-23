@@ -47,6 +47,7 @@ type Props = {
   personalLocked?: boolean;
   /** Limits the projects offered; personal tasks are not offered when set. */
   allowedProjectIds?: string[];
+  dismissOnOutsideClick?: boolean;
   createIssue?: TCreateTaskIssue;
   schedule?: boolean;
   edit?: {
@@ -232,7 +233,7 @@ function useNewTaskForm({
 }
 
 export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
-  const { workspaceSlug, onClose, edit, schedule = false } = props;
+  const { workspaceSlug, onClose, edit, schedule = false, dismissOnOutsideClick = false } = props;
   const title = schedule ? "Add Task" : edit ? "Edit Task" : "New Task";
   const {
     draft,
@@ -275,7 +276,11 @@ export const NewTaskPanel = observer(function NewTaskPanel(props: Props) {
         if (!open && !pending.current) onClose();
       }}
     >
-      <TaskFormContent presentation={schedule ? "dialog" : "side-panel"} size={schedule ? "sm" : "md"}>
+      <TaskFormContent
+        presentation={schedule ? "dialog" : "side-panel"}
+        size={schedule ? "sm" : "md"}
+        onBackdropClick={dismissOnOutsideClick ? close : undefined}
+      >
         <div
           className={
             schedule
