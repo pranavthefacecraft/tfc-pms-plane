@@ -4,9 +4,14 @@
  * See the LICENSE file for details.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { observer } from "mobx-react";
+import { sortTasks, TaskSortMenu } from "@/components/common/task-sort";
+import type { TaskSortOrder } from "@/components/common/task-sort";
 import { IssuePeekOverview } from "@/components/issues/peek-overview";
+import { useMember } from "@/hooks/store/use-member";
+import { useProject } from "@/hooks/store/use-project";
+import { useWorkspace } from "@/hooks/store/use-workspace";
 import type { TProjectListTask } from "@/services/project/project-task-list.service";
 import { ProjectCalendarGrid } from "./project-calendar-grid";
 import { isCompleted } from "./project-list.helpers";
@@ -52,11 +57,38 @@ export const ProjectCalendar = observer(function ProjectCalendar({
   projectId: string;
 }) {
   const list = useProjectTaskList(workspaceSlug, projectId);
+  const { getUserDetails } = useMember();
+  const { getProjectById } = useProject();
+  const { getWorkspaceBySlug } = useWorkspace();
   const [creating, setCreating] = useState<TCreateTarget | null>(null);
-  const rows = projectCalendarRows(list.groups);
+  const [sort, setSort] = useState<TaskSortOrder>("default");
+  const sortMenu = useMemo(() => <TaskSortMenu value={sort} onChange={setSort} />, [sort]);
+  const rows = sortTasks(projectCalendarRows(list.groups), sort, list.today, (row) => ({
+    name: row.name,
+    due: row.due,
+    completed: row.completed,
+    updatedAt: row.task.updated_at,
+  })).map((row) => ({
+    key: row.key,
+    name: row.name,
+    due: row.due,
+    completed: row.completed,
+    project: row.project,
+    task: row.task,
+    tooltip: {
+      name: row.name,
+      due: row.due,
+      organisation: getWorkspaceBySlug(workspaceSlug)?.name,
+      project: getProjectById(projectId)?.name,
+      assignees: row.task.assignee_ids.map((id) => {
+        const person = getUserDetails(id);
+        return { id, name: person?.display_name || `${person?.first_name ?? ""} ${person?.last_name ?? ""}`.trim() };
+      }),
+    },
+  }));
   return (
     <section aria-label="Project calendar">
-      <ProjectTasksToolbar list={list} onAdd={() => setCreating({})} />
+      <ProjectTasksToolbar list={list} onAdd={() => setCreating({})} sort={sortMenu} />
       {list.failed || list.loading ? (
         <ProjectTasksLoadState failed={list.failed} onRetry={list.retry} />
       ) : (

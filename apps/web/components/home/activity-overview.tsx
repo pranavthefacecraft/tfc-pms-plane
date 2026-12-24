@@ -152,6 +152,14 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
     if (task.personal) setEditing({ task: task.personal, workspaceSlug: slug });
     else setPeekIssue({ workspaceSlug: slug, projectId: task.project.project_id, issueId: task.project.id });
   };
+  const taskAssignees = (task: TOverviewTask) =>
+    (task.personal ? [user.id] : task.project.assignee_ids).map((id) => {
+      const person = id === user.id ? user : getUserDetails(id);
+      return {
+        id,
+        name: person?.display_name || `${person?.first_name ?? ""} ${person?.last_name ?? ""}`.trim(),
+      };
+    });
 
   return (
     <section aria-label="Activity" className="mt-6 flex w-full flex-col gap-5">
@@ -224,18 +232,7 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
             )
           )
         }
-        assignees={Object.fromEntries(
-          activityTasks.map((task) => [
-            task.key,
-            (task.personal ? [user.id] : task.project.assignee_ids).map((id) => {
-              const person = id === user.id ? user : getUserDetails(id);
-              return {
-                id,
-                name: person?.display_name || `${person?.first_name ?? ""} ${person?.last_name ?? ""}`.trim(),
-              };
-            }),
-          ])
-        )}
+        assignees={Object.fromEntries(activityTasks.map((task) => [task.key, taskAssignees(task)]))}
         loading={data.activityLoading}
         error={data.activityError}
         onOpenTask={openTask}
@@ -250,6 +247,9 @@ const ActivityOverviewContent = observer(function ActivityOverviewContent({
         today={today}
         tasks={data.calendarTasks}
         todayTasks={data.todayTasks}
+        assignees={Object.fromEntries(
+          [...data.calendarTasks, ...data.todayTasks].map((task) => [task.key, taskAssignees(task)])
+        )}
         workspaceName={workspaceName}
         loading={data.scheduleLoading || (includesToday && data.activityLoading)}
         error={data.scheduleError || (includesToday && data.activityError)}

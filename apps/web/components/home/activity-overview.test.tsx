@@ -645,7 +645,7 @@ it("shows overdue activity in an otherwise empty calendar and opens the task fro
   expect(calendar.textContent).not.toContain("No schedule yet");
   expect(today.textContent).toContain("Overdue project task");
   expect(today.textContent).toContain("Due 24 Oct");
-  await act(() => today.querySelector<HTMLButtonElement>('button[title="Overdue project task"]')?.click());
+  await act(() => today.querySelector<HTMLButtonElement>('button[aria-label="Overdue project task"]')?.click());
   expect(state.peek).toHaveBeenCalledWith({ workspaceSlug: "team", projectId: "project", issueId: "assigned" });
   await act(() => calendar.querySelector<HTMLButtonElement>('[aria-label="Next period"]')?.click());
   expect(calendar.textContent).not.toContain("Overdue project task");
@@ -668,9 +668,9 @@ it("deduplicates scheduled activity and shows tasks completed today in the today
   state.activity.mockResolvedValue({ results: [project, completed] });
   await render();
   const today = host.querySelector('[aria-label="Friday, 30 October 2026"]')!;
-  expect(today.querySelectorAll('button[title="Assigned task"]')).toHaveLength(1);
-  expect(today.querySelectorAll('button[title="Completed today"]')).toHaveLength(1);
-  expect(today.querySelector('button[title="Completed today"] [aria-label="Completed"]')).not.toBeNull();
+  expect(today.querySelectorAll('button[aria-label="Assigned task"]')).toHaveLength(1);
+  expect(today.querySelectorAll('button[aria-label="Completed today"]')).toHaveLength(1);
+  expect(today.querySelector('button[aria-label="Completed today"] [aria-label="Completed"]')).not.toBeNull();
 });
 
 it("reports and retries an activity error when today's calendar is displayed", async () => {
@@ -961,6 +961,21 @@ it("slides the hover highlight without changing the selected calendar view", asy
   expect(highlight.style.transform).toBe("translateX(0%)");
 });
 
+it("shows calendar task details on focus and highlights today in month view", async () => {
+  state.schedule.mockResolvedValue({ results: [project] });
+  await render();
+  const calendar = host.querySelector('[aria-labelledby="activity-calendar-title"]')!;
+  const task = calendar.querySelector<HTMLButtonElement>('button[aria-label="Assigned task"]')!;
+  await act(() => task.focus());
+  const tooltip = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+  expect(tooltip.textContent).toContain("Due Fri, Oct 30, 2026");
+  expect(tooltip.textContent).toContain("Team Space");
+  expect(tooltip.textContent).toContain("Website Redesign");
+  expect(tooltip.querySelector('[aria-label="Maya Patel"]')).not.toBeNull();
+  await act(() => button("Month")?.click());
+  expect(calendar.querySelector('[aria-label="Friday, 30 October 2026"] p span')?.textContent).toBe("30");
+});
+
 it("includes both years when the displayed week crosses a year boundary", async () => {
   state.currentTime = new Date("2026-12-31T12:00:00Z");
   await render();
@@ -1052,12 +1067,12 @@ it("collapses crowded calendar days with a working more/fewer control", async ()
   });
   await render();
   const day = host.querySelector('[aria-label="Friday, 30 October 2026"]')!;
-  expect(day.querySelectorAll("button[title]")).toHaveLength(2);
+  expect(day.querySelectorAll("button[data-base-ui-tooltip-trigger]")).toHaveLength(2);
   expect(day.textContent).toContain("+2 more");
   await act(() => day.querySelector<HTMLButtonElement>('[aria-expanded="false"]')?.click());
-  expect(day.querySelectorAll("button[title]")).toHaveLength(4);
+  expect(day.querySelectorAll("button[data-base-ui-tooltip-trigger]")).toHaveLength(4);
   await act(() => day.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.click());
-  expect(day.querySelectorAll("button[title]")).toHaveLength(2);
+  expect(day.querySelectorAll("button[data-base-ui-tooltip-trigger]")).toHaveLength(2);
 });
 
 it("handles spanning, undated and completed tasks using the user's timezone", () => {

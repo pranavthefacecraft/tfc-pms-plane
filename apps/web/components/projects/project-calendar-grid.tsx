@@ -8,6 +8,11 @@ import { useState } from "react";
 import type { CSSProperties } from "react";
 import { addDays, addMonths, format, isSameMonth, parseISO } from "date-fns";
 import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Calendar } from "@makeplane/propel/components/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@makeplane/propel/components/popover";
+import { CalendarTaskTooltip } from "@/components/common/calendar-task-tooltip";
+import type { TCalendarTaskDetails } from "@/components/common/calendar-task-tooltip";
+import { CalendarViewSwitcher } from "@/components/common/calendar-view-switcher";
 import { calendarDays, dateKey } from "@/components/home/activity-overview.helpers";
 import type { TCalendarView } from "@/components/home/activity-overview.helpers";
 import { rowOnDate, taskStart } from "@/components/profile/my-tasks-board.helpers";
@@ -16,12 +21,13 @@ import { CALENDAR_HOURS, calendarPeriodLabel, timeZoneLabel } from "./project-sc
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LINE = "border-[#E8EDF5]";
+type TProjectCalendarGridRow = TCalendarRow & { tooltip?: TCalendarTaskDetails };
 
-function TaskChip<T extends TCalendarRow>({ row, onOpen }: { row: T; onOpen: (row: T) => void }) {
-  return (
+function TaskChip<T extends TProjectCalendarGridRow>({ row, onOpen }: { row: T; onOpen: (row: T) => void }) {
+  const chip = (
     <button
       type="button"
-      title={row.name}
+      aria-label={row.name}
       onClick={() => onOpen(row)}
       className={`flex w-full min-w-0 items-center gap-1 rounded px-2 py-1 text-left text-11 font-medium ${
         row.completed
@@ -33,6 +39,7 @@ function TaskChip<T extends TCalendarRow>({ row, onOpen }: { row: T; onOpen: (ro
       <span className="truncate">{row.name}</span>
     </button>
   );
+  return row.tooltip ? <CalendarTaskTooltip {...row.tooltip}>{chip}</CalendarTaskTooltip> : chip;
 }
 
 function AddOnDay({ day, onAdd }: { day: Date; onAdd: (day: string) => void }) {
@@ -49,7 +56,7 @@ function AddOnDay({ day, onAdd }: { day: Date; onAdd: (day: string) => void }) {
 }
 
 /** Task chips for one day, collapsing to "+N more" in the Month view. */
-function DayTasks<T extends TCalendarRow>({
+function DayTasks<T extends TProjectCalendarGridRow>({
   rows,
   limit,
   onOpen,
@@ -79,7 +86,7 @@ function DayTasks<T extends TCalendarRow>({
   );
 }
 
-type TGridProps<T extends TCalendarRow> = {
+type TGridProps<T extends TProjectCalendarGridRow> = {
   days: Date[];
   today: string;
   rowsOn: (day: Date) => T[];
@@ -87,7 +94,7 @@ type TGridProps<T extends TCalendarRow> = {
   onAdd?: (day: string) => void;
 };
 
-function MonthGrid<T extends TCalendarRow>({
+function MonthGrid<T extends TProjectCalendarGridRow>({
   days,
   today,
   rowsOn,
@@ -141,7 +148,7 @@ function MonthGrid<T extends TCalendarRow>({
 }
 
 /** Figma Week / Day calendar: day headers, an All day row for the date-only tasks, then 9 AM–4 PM hour rows. */
-function HourGrid<T extends TCalendarRow>({
+function HourGrid<T extends TProjectCalendarGridRow>({
   days,
   today,
   rowsOn,
@@ -206,7 +213,7 @@ function HourGrid<T extends TCalendarRow>({
  * Figma project calendar: date navigation and Day / Week / Month switcher, a Week or Day hour grid (tasks have no
  * time, so they sit in the All day row) or a Month grid, and the Project tasks / Completed legend.
  */
-export function ProjectCalendarGrid<T extends TCalendarRow>({
+export function ProjectCalendarGrid<T extends TProjectCalendarGridRow>({
   rows,
   today,
   timeZone,
@@ -222,6 +229,7 @@ export function ProjectCalendarGrid<T extends TCalendarRow>({
 }) {
   const [anchor, setAnchor] = useState<Date | null>(null);
   const [view, setView] = useState<TCalendarView>("week");
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const current = anchor ?? parseISO(today);
   const days = calendarDays(current, view);
   const navigate = (direction: -1 | 1) =>
@@ -242,12 +250,34 @@ export function ProjectCalendarGrid<T extends TCalendarRow>({
           >
             <ChevronLeft className="size-4" />
           </button>
-          <span
-            aria-live="polite"
-            className="min-w-36 rounded border border-subtle px-3 py-1 text-center text-12 text-secondary"
-          >
-            {calendarPeriodLabel(days, view, current)}
-          </span>
+          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Choose calendar date"
+                  aria-live="polite"
+                  className="min-w-36 cursor-pointer rounded border border-subtle px-3 py-1 text-center text-12 text-secondary hover:bg-layer-1-hover"
+                />
+              }
+            >
+              {calendarPeriodLabel(days, view, current)}
+            </PopoverTrigger>
+            <PopoverContent variant="text" side="bottom" align="start" aria-label="Choose calendar date">
+              <Calendar
+                mode="single"
+                selected={current}
+                defaultMonth={current}
+                weekStartsOn={1}
+                showOutsideDays
+                onSelect={(date) => {
+                  if (!date) return;
+                  setAnchor(date);
+                  setDatePickerOpen(false);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
           <button
             type="button"
             aria-label="Next period"
@@ -264,19 +294,7 @@ export function ProjectCalendarGrid<T extends TCalendarRow>({
             Today
           </button>
         </div>
-        <div role="group" aria-label="Calendar view" className="flex rounded-lg bg-layer-1 p-1">
-          {(["day", "week", "month"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={view === option}
-              onClick={() => setView(option)}
-              className={`rounded-md px-4 py-1 text-12 ${view === option ? "bg-surface-1 font-medium text-primary shadow-raised-100" : "text-secondary hover:text-primary"}`}
-            >
-              {option[0].toUpperCase() + option.slice(1)}
-            </button>
-          ))}
-        </div>
+        <CalendarViewSwitcher view={view} onChange={setView} />
       </div>
       <div className={`overflow-x-auto rounded border-t border-l ${LINE}`}>
         {view === "month" ? (
