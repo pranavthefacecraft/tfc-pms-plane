@@ -74,12 +74,13 @@ function ProfileTaskRow({
         {task.name}
       </button>
       <div className="hidden w-[150px] min-w-0 text-11 sm:block">
-        <p className="flex items-center gap-1.5 truncate">
-          <span className={`size-1.5 shrink-0 rounded-full ${task.personal ? "bg-[#009E79]" : "bg-[#9855FF]"}`} />
-          <span className="truncate">{task.project?.project_name ?? "Personal task"}</span>
-        </p>
-        <p className="mt-0.5 truncate text-secondary">
-          {task.organization.is_personal ? "Personal" : task.organization.name}
+        <p className="truncate">{task.project?.project_name ?? "Personal task"}</p>
+        <p className="mt-0.5 flex items-center gap-1.5 text-secondary">
+          <span
+            aria-hidden="true"
+            className={`size-1.5 shrink-0 ${task.organization.is_personal ? "bg-[#A4420C]" : "bg-[#9855FF]"}`}
+          />
+          <span className="truncate">{task.organization.is_personal ? "Personal" : task.organization.name}</span>
         </p>
       </div>
       <span className={`w-[90px] shrink-0 text-right text-11 ${dueColor}`}>{dueLabel}</span>

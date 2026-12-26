@@ -51,9 +51,7 @@ function BoardBadges({ task }: { task: TProjectListTask }) {
   return (
     <span className="flex flex-wrap gap-1">
       {task.priority !== "none" && (
-        <span
-          className={`rounded px-1.5 py-0.5 text-11 font-medium ${task.priority === "high" ? "bg-[#FDEFEF] text-[#A81919]" : taskPriorityColors[task.priority]}`}
-        >
+        <span className={`rounded px-1.5 py-0.5 text-11 font-medium ${taskPriorityColors[task.priority]}`}>
           {PRIORITY_LABELS[task.priority]}
         </span>
       )}

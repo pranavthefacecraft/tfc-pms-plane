@@ -98,6 +98,9 @@ it.each([true, false])("uses the shared drawer priority menu with disabled=%s", 
         "Urgent",
       ]);
       expect(options[0].getAttribute("aria-checked")).toBe("true");
+      const highBadge = options[3].querySelector('[aria-hidden="true"]')!;
+      expect(highBadge.classList.contains("bg-[#DC2626]")).toBe(true);
+      expect(highBadge.classList.contains("text-white")).toBe(true);
       await act(async () => options[3].click());
       expect(operations.update).toHaveBeenCalledExactlyOnceWith("workspace", "project", "task", { priority: "high" });
     }
@@ -107,5 +110,28 @@ it.each([true, false])("uses the shared drawer priority menu with disabled=%s", 
     vi.unstubAllGlobals();
     if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
     else Reflect.deleteProperty(Element.prototype, "getAnimations");
+  }
+});
+
+it.each([true, false])("renders selected High priority in red with disabled=%s", (disabled) => {
+  const previous = state.issue.priority;
+  state.issue.priority = "high";
+  try {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      <PeekOverviewPriority
+        workspaceSlug="workspace"
+        projectId="project"
+        issueId="task"
+        disabled={disabled}
+        issueOperations={{ fetch: vi.fn(), update: vi.fn(), remove: vi.fn() }}
+        compact
+      />
+    );
+    const badge = host.querySelector("span.bg-\\[\\#DC2626\\]")!;
+    expect(badge).not.toBeNull();
+    expect(badge.classList.contains("text-white")).toBe(true);
+  } finally {
+    state.issue.priority = previous;
   }
 });

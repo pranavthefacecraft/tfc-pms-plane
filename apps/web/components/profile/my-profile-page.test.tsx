@@ -240,6 +240,26 @@ it("opens project tasks in their source organisation and refreshes the profile w
   expect(state.assigned.mock.calls.length).toBeGreaterThan(before);
 });
 
+it("places square organisation markers below project names in profile task rows", async () => {
+  await render();
+  const tasks = host.querySelector('section[aria-labelledby="profile-tasks-title"]')!;
+  const row = (name: string) =>
+    [...tasks.querySelectorAll("li")].find((item) =>
+      [...item.querySelectorAll("button")].some((button) => button.textContent === name)
+    )!;
+  const projectLabels = row(task.name).querySelectorAll("p");
+  expect(projectLabels[0].textContent).toBe("Website Redesign");
+  expect(projectLabels[0].querySelector("span")).toBeNull();
+  expect(projectLabels[1].textContent).toBe("Bali Smile");
+  const companyMarker = projectLabels[1].querySelector('[aria-hidden="true"]')!;
+  expect(companyMarker.classList.contains("bg-[#9855FF]")).toBe(true);
+  expect(companyMarker.classList.contains("rounded-full")).toBe(false);
+  const personalLabels = row("Review personal plan").querySelectorAll("p");
+  expect(personalLabels[0].textContent).toBe("Personal task");
+  expect(personalLabels[1].textContent).toBe("Personal");
+  expect(personalLabels[1].querySelector('[aria-hidden="true"]')?.classList.contains("bg-[#A4420C]")).toBe(true);
+});
+
 it("opens personal tasks in a side panel and refreshes after saving", async () => {
   await render();
   await click("Review personal plan");

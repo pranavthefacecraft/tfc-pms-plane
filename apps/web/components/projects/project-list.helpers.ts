@@ -20,7 +20,7 @@ export const PRIORITY_LABELS: Record<TIssuePriorities, string> = {
 
 export const taskPriorityColors: Record<TIssuePriorities, string> = {
   urgent: "bg-[#701A24] text-white",
-  high: "bg-[#9B1818] text-white",
+  high: "bg-[#DC2626] text-white",
   medium: "bg-[#FDE68A] text-[#111827]",
   low: "bg-[#E2E7EF] text-[#3A4D66]",
   none: "bg-surface-2 text-secondary",

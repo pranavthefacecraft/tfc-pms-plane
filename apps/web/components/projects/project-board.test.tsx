@@ -198,6 +198,9 @@ describe("ProjectBoard", () => {
     await render();
     const card = column("To Do").querySelector('[aria-label="Prepare Homepage Wireframes"]')!;
     expect(card.textContent).toContain("High");
+    const priority = [...card.querySelectorAll("span")].find((item) => item.textContent === "High")!;
+    expect(priority.classList.contains("bg-[#DC2626]")).toBe(true);
+    expect(priority.classList.contains("text-white")).toBe(true);
     expect(card.textContent).toContain("At Risk");
     const article = card.closest("article")!;
     expect(article.querySelector('[aria-label="2 attachments"]')).not.toBeNull();

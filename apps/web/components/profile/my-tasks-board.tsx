@@ -178,9 +178,7 @@ function BoardBadges({ row }: { row: TProfileTask }) {
   return (
     <span className="flex flex-wrap gap-1">
       {priority !== "none" && (
-        <span
-          className={`rounded px-1.5 py-0.5 text-11 font-medium ${priority === "high" ? "bg-[#FDEFEF] text-[#A81919]" : taskPriorityColors[priority]}`}
-        >
+        <span className={`rounded px-1.5 py-0.5 text-11 font-medium ${taskPriorityColors[priority]}`}>
           {PRIORITY_LABELS[priority]}
         </span>
       )}
