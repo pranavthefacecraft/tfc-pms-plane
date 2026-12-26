@@ -7,35 +7,33 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import useSWR from "swr";
+import { Tab, Tabs, TabsList, TabsPanel } from "@makeplane/propel/components/tabs";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
+import type { IWorkspaceMember } from "@plane/types";
 import { useUserPermissions } from "@/hooks/store/user";
 import { useMember } from "@/hooks/store/use-member";
+import { useWorkspace } from "@/hooks/store/use-workspace";
 import { WorkspaceMembersList } from "@/components/workspace/settings/members-list";
 import { personName } from "@/components/projects/create-project-dialog.helpers";
 import { InviteTeammateDialog } from "./invite-teammate-dialog";
+import { PMSTeams } from "./teams";
 
-export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { workspaceSlug: string }) {
-  const [inviting, setInviting] = useState(false);
+function PMSPeople({
+  teammates,
+  isAdmin,
+  loading,
+  failed,
+  retry,
+  onInvite,
+}: {
+  teammates: IWorkspaceMember[];
+  isAdmin: boolean;
+  loading: boolean;
+  failed: boolean;
+  retry: () => Promise<unknown>;
+  onInvite: () => void;
+}) {
   const [search, setSearch] = useState("");
-  const { workspaceInfoBySlug, allowPermissions } = useUserPermissions();
-  const { workspace: members } = useMember();
-  const info = workspaceInfoBySlug(workspaceSlug);
-  const canView = allowPermissions(
-    [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
-    EUserPermissionsLevel.WORKSPACE,
-    workspaceSlug
-  );
-  const isAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
-  const result = useSWR(canView ? `WORKSPACE_MEMBERS_AND_MEMBER_INVITATIONS_${workspaceSlug}` : null, async () => {
-    await members.fetchWorkspaceMemberInvitations(workspaceSlug);
-    return members.fetchWorkspaceMembers(workspaceSlug);
-  });
-  if (!info) return <p role="status">Loading workspace permissions...</p>;
-  if (!canView) return <p role="alert">Only workspace admins and members can view teammates.</p>;
-  const teammates = members.getWorkspaceMemberIds(workspaceSlug).flatMap((id) => {
-    const member = members.getWorkspaceMemberDetails(id);
-    return member?.is_active !== false && member ? [member] : [];
-  });
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3">
@@ -43,24 +41,22 @@ export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { 
           <h3 className="text-14 font-semibold">People with access</h3>
           <p className="mt-1 text-12 text-secondary">Manage who can work on PMS projects.</p>
         </div>
-        {canView && (
-          <button
-            type="button"
-            className="rounded-full bg-[#135DDD] px-3 py-1.5 text-12 font-medium text-white hover:bg-[#0F4FC0]"
-            onClick={() => setInviting(true)}
-          >
-            Invite Teammates
-          </button>
-        )}
+        <button
+          type="button"
+          className="rounded-full bg-[#135DDD] px-3 py-1.5 text-12 font-medium text-white hover:bg-[#0F4FC0]"
+          onClick={onInvite}
+        >
+          Invite Teammates
+        </button>
       </div>
-      {result.error ? (
+      {failed ? (
         <p role="alert" className="text-13">
           Could not load teammates.{" "}
-          <button type="button" className="text-[#135DDD] underline" onClick={() => void result.mutate()}>
+          <button type="button" className="text-[#135DDD] underline" onClick={() => void retry()}>
             Retry
           </button>
         </p>
-      ) : result.isLoading ? (
+      ) : loading ? (
         <p role="status" className="text-13">
           Loading teammates...
         </p>
@@ -84,10 +80,6 @@ export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { 
           {teammates.length === 0 && <li className="py-4 text-13 text-secondary">No teammates yet.</li>}
         </ul>
       )}
-      <div className="mt-4 rounded-md bg-[#F8F9FB] p-3 dark:bg-layer-1">
-        <h4 className="text-13 font-medium">Project collaborators</h4>
-        <p className="mt-1 text-12 text-secondary">Choose collaborators when creating or sharing a project.</p>
-      </div>
       <details className="mt-4">
         <summary className="cursor-pointer text-12 text-secondary">Manage members and pending invitations</summary>
         <div className="pt-4">
@@ -101,6 +93,84 @@ export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { 
           <WorkspaceMembersList searchQuery={search} isAdmin={isAdmin} />
         </div>
       </details>
+    </>
+  );
+}
+
+export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { workspaceSlug: string }) {
+  const [inviting, setInviting] = useState(false);
+  const [section, setSection] = useState<"People" | "Teams" | "Collaborators">("People");
+  const { workspaceInfoBySlug, allowPermissions } = useUserPermissions();
+  const { workspace: members } = useMember();
+  const { getWorkspaceBySlug } = useWorkspace();
+  const workspace = getWorkspaceBySlug(workspaceSlug);
+  const info = workspaceInfoBySlug(workspaceSlug);
+  const canView = allowPermissions(
+    [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+    EUserPermissionsLevel.WORKSPACE,
+    workspaceSlug
+  );
+  const isAdmin = allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.WORKSPACE, workspaceSlug);
+  const result = useSWR(canView ? `WORKSPACE_MEMBERS_AND_MEMBER_INVITATIONS_${workspaceSlug}` : null, async () => {
+    await members.fetchWorkspaceMemberInvitations(workspaceSlug);
+    return members.fetchWorkspaceMembers(workspaceSlug);
+  });
+  if (!info) return <p role="status">Loading workspace permissions...</p>;
+  if (!canView) return <p role="alert">Only workspace admins and members can view teammates.</p>;
+  const teammates = members.getWorkspaceMemberIds(workspaceSlug).flatMap((id) => {
+    const member = members.getWorkspaceMemberDetails(id);
+    return member?.is_active !== false && member ? [member] : [];
+  });
+  return (
+    <Tabs
+      variant="contained"
+      value={section}
+      onValueChange={(value) => {
+        if (value === "People" || value === "Teams" || value === "Collaborators") setSection(value);
+      }}
+    >
+      <div className="mb-6 w-fit">
+        <TabsList aria-label="Team and access">
+          {(["People", "Teams", "Collaborators"] as const).map((value) => (
+            <Tab key={value} value={value} label={value} />
+          ))}
+        </TabsList>
+      </div>
+      <TabsPanel value={section}>
+        {section === "Teams" ? (
+          <PMSTeams
+            workspaceSlug={workspaceSlug}
+            organizationName={workspace?.name ?? workspaceSlug}
+            isPersonal={!!workspace?.is_personal}
+            isAdmin={isAdmin}
+            members={teammates}
+            membersLoading={result.isLoading}
+            membersError={!!result.error}
+            retryMembers={() => result.mutate()}
+          />
+        ) : section === "Collaborators" ? (
+          <div className="rounded-md bg-[#F8F9FB] p-3 dark:bg-layer-1">
+            <h3 className="text-14 font-semibold">Project collaborators</h3>
+            <p className="mt-1 text-12 text-secondary">Choose collaborators when creating or sharing a project.</p>
+            <button
+              type="button"
+              onClick={() => setInviting(true)}
+              className="mt-3 rounded-full border border-subtle px-3 py-1.5 text-12"
+            >
+              Invite Teammates
+            </button>
+          </div>
+        ) : (
+          <PMSPeople
+            teammates={teammates}
+            isAdmin={isAdmin}
+            loading={result.isLoading}
+            failed={!!result.error}
+            retry={() => result.mutate()}
+            onInvite={() => setInviting(true)}
+          />
+        )}
+      </TabsPanel>
       {inviting && canView && (
         <InviteTeammateDialog
           workspaceSlug={workspaceSlug}
@@ -108,6 +178,6 @@ export const PMSTeammates = observer(function PMSTeammates({ workspaceSlug }: { 
           onInvited={() => result.mutate()}
         />
       )}
-    </>
+    </Tabs>
   );
 });

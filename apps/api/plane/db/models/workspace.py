@@ -302,6 +302,24 @@ class Team(BaseModel):
         ordering = ("-created_at",)
 
 
+class TeamMember(BaseModel):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="memberships")
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="team_memberships")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "team_members"
+        verbose_name = "Team Member"
+        verbose_name_plural = "Team Members"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "member"],
+                condition=models.Q(deleted_at__isnull=True),
+                name="team_member_unique_active_record",
+            )
+        ]
+
+
 class WorkspaceTheme(BaseModel):
     workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="themes")
     name = models.CharField(max_length=300)

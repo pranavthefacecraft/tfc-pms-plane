@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlanUpgradeCardProps } from "@/components/license/modal/card/plan-upgrade";
+import type { TWorkspaceTeamDetails } from "@/services/workspace.service";
 import { PMSSettings } from "./settings";
 import { InviteTeammateDialog } from "./invite-teammate-dialog";
 import { PMSSettingsLink } from "@/components/workspace/sidebar/pms-settings-link";
@@ -30,6 +31,11 @@ const mocks = vi.hoisted(() => ({
   invite: vi.fn(),
   projectInvite: vi.fn(),
   refresh: vi.fn(),
+  invalidate: vi.fn(),
+  createTeam: vi.fn(),
+  updateTeam: vi.fn(),
+  deleteTeam: vi.fn(),
+  teams: [] as TWorkspaceTeamDetails[],
   onClose: vi.fn(),
   pathname: "/team/pms-settings/account",
   error: undefined as Error | undefined,
@@ -126,7 +132,7 @@ vi.mock("@/hooks/store/use-member", () => ({
       getWorkspaceMemberIds: () => ["admin", "editor", "viewer", "inactive"],
       getWorkspaceMemberDetails: (id: string) => ({
         id,
-        member: { first_name: id, last_name: "Person", email: `${id}@example.com` },
+        member: { id, first_name: id, last_name: "Person", email: `${id}@example.com` },
         role: id === "admin" ? 20 : id === "editor" ? 15 : 5,
         is_active: id !== "inactive",
       }),
@@ -148,8 +154,22 @@ vi.mock("@/services/project-collaborators.service", () => ({
     invite = mocks.projectInvite;
   },
 }));
+vi.mock("@/services/workspace.service", () => ({
+  WorkspaceService: class {
+    fetchTeams = vi.fn();
+    createTeam = mocks.createTeam;
+    updateTeam = mocks.updateTeam;
+    deleteTeam = mocks.deleteTeam;
+  },
+}));
 vi.mock("swr", () => ({
-  default: () => ({ data: [], isLoading: false, error: mocks.error, mutate: mocks.refresh }),
+  default: (key: unknown) => ({
+    data: Array.isArray(key) && key[0] === "pms-teams" ? mocks.teams : [],
+    isLoading: false,
+    error: mocks.error,
+    mutate: mocks.refresh,
+  }),
+  useSWRConfig: () => ({ mutate: mocks.invalidate }),
 }));
 vi.mock("@makeplane/propel/components/dialog", () => ({
   Dialog: ({
@@ -177,9 +197,19 @@ vi.mock("@makeplane/propel/components/dialog", () => ({
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const animationsDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    }
+  );
+  Reflect.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
   mocks.role = 20;
   mocks.infoLoaded = true;
   mocks.workspaceLoaded = true;
@@ -199,6 +229,13 @@ beforeEach(() => {
   mocks.invite.mockResolvedValue({});
   mocks.projectInvite.mockResolvedValue({ added: [], invited: ["test@example.com"] });
   mocks.refresh.mockResolvedValue([]);
+  mocks.invalidate.mockResolvedValue([]);
+  mocks.teams = [
+    { id: "operations", name: "Operations", description: "", logo_props: {}, member_ids: ["admin", "editor"] },
+  ];
+  mocks.createTeam.mockResolvedValue({});
+  mocks.updateTeam.mockResolvedValue({});
+  mocks.deleteTeam.mockResolvedValue(undefined);
   mocks.user = { first_name: "Test", last_name: "Person", email: "test@example.com", user_timezone: "UTC" };
   mocks.profile = { start_of_the_week: 1 };
   mocks.profileLoading = false;
@@ -216,6 +253,8 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  if (animationsDescriptor) Reflect.defineProperty(Element.prototype, "getAnimations", animationsDescriptor);
+  else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 const render = (node: ReactNode) => act(() => root.render(<MemoryRouter>{node}</MemoryRouter>));
 const button = (text: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === text);
@@ -515,6 +554,106 @@ it("shows teammates and opens the invite form for admins", async () => {
   expect(list?.textContent).toContain("Viewer");
   expect(list?.textContent).not.toContain("inactive@example.com");
   expect(host.querySelector('input[aria-label="Search teammates"]')?.closest("details")).not.toBeNull();
+  await act(() => button("Invite Teammates")!.click());
+  expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+});
+async function openTeams() {
+  await render(<PMSSettings workspaceSlug="team" tab="teammates" />);
+  await act(() => button("Teams")!.click());
+}
+async function teamAction(label: string) {
+  await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Actions for Operations"]')!.click());
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === label
+  )!;
+  expect(item).toBeDefined();
+  await act(() => item.click());
+}
+it("matches the Team & Access layout and shows real team members in the Teams table", async () => {
+  await openTeams();
+  expect(host.querySelector("h1")?.textContent).toBe("PMS Settings - Test Company");
+  expect(Array.from(host.querySelectorAll('nav[aria-label="PMS settings"] a'), (link) => link.textContent)).toEqual([
+    "Organisation",
+    "Team & Access",
+    "Integrations",
+    "Defaults",
+  ]);
+  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Teams");
+  expect(Array.from(host.querySelectorAll("th"), (cell) => cell.textContent)).toEqual(["TEAM", "MEMBERS", "ACTIONS"]);
+  const row = host.querySelector("tbody tr")!;
+  expect(row.textContent).toContain("Operations");
+  expect(row.textContent).toContain("2 members");
+  expect(row.querySelector('[title="admin Person"]')?.textContent).toBe("AP");
+  expect(row.querySelector('[title="editor Person"]')?.textContent).toBe("EP");
+  expect(host.textContent).toContain("Test Company");
+});
+it("creates a team with selected active organisation members and refreshes profile teams", async () => {
+  await openTeams();
+  await act(() => button("Create Team")!.click());
+  await enter('input:not([type="checkbox"])', "Design & Development");
+  const choices = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(choices).toHaveLength(3);
+  await act(() => choices[1].click());
+  await submit();
+  expect(mocks.createTeam).toHaveBeenCalledWith("team", { name: "Design & Development", member_ids: ["editor"] });
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  const predicate = mocks.invalidate.mock.calls[0][0];
+  expect(predicate(["my-profile-teams", "me"])).toBe(true);
+  expect(predicate(["my-profile-tasks", "me"])).toBe(false);
+});
+it("edits a team name and removes a member without sending workspace membership IDs", async () => {
+  await openTeams();
+  await teamAction("Edit Team");
+  await enter('input:not([type="checkbox"])', "Product");
+  await act(() => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await submit();
+  expect(mocks.updateTeam).toHaveBeenCalledWith("team", "operations", { name: "Product", member_ids: ["editor"] });
+});
+it("requires confirmation before deleting a team", async () => {
+  await openTeams();
+  await teamAction("Delete Team");
+  expect(mocks.deleteTeam).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Delete Operations?");
+  await submit();
+  expect(mocks.deleteTeam).toHaveBeenCalledWith("team", "operations");
+});
+it("retains team drafts on API failure and does not resubmit after a refresh failure", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    mocks.createTeam.mockRejectedValueOnce(new Error("Duplicate"));
+    await openTeams();
+    await act(() => button("Create Team")!.click());
+    await enter('input:not([type="checkbox"])', "Design");
+    await submit();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not save this team");
+    expect(host.querySelector<HTMLInputElement>('input:not([type="checkbox"])')?.value).toBe("Design");
+    mocks.refresh.mockRejectedValueOnce(new Error("Offline"));
+    await submit();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Your change was saved");
+    await submit();
+    expect(mocks.createTeam).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    log.mockRestore();
+  }
+});
+it("shows an empty team table without sample teams", async () => {
+  mocks.teams = [];
+  await openTeams();
+  expect(host.textContent).toContain("No teams yet. Create a team to organise your members.");
+  expect(host.textContent).not.toContain("Operations");
+});
+it("does not expose team management actions to non-admin members", async () => {
+  mocks.role = 15;
+  await openTeams();
+  expect(host.textContent).toContain("Only workspace admins can manage teams.");
+  expect(button("Create Team")).toBeUndefined();
+  expect(host.querySelector("table")).toBeNull();
+});
+it("keeps project collaborator invitations accessible on their own tab", async () => {
+  await render(<PMSSettings workspaceSlug="team" tab="teammates" />);
+  await act(() => button("Collaborators")!.click());
+  expect(host.textContent).toContain("Choose collaborators when creating or sharing a project.");
   await act(() => button("Invite Teammates")!.click());
   expect(host.querySelector('[role="dialog"]')).not.toBeNull();
 });

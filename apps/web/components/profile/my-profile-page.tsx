@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
 import Link from "next/link";
-import { ArrowLeft, Building2, Check, ChevronRight, LockKeyhole, Pencil, Users } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Pencil, Users } from "lucide-react";
 import type { IWorkspace } from "@plane/types";
 import { getFileURL, renderFormattedDate } from "@plane/utils";
 import { setToast } from "@plane/blocks/toast";
 import { PageHead } from "@/components/core/page-title";
 import { zonedDateKey } from "@/components/home/activity-overview.helpers";
-import { SidebarProjectIcon } from "@/components/workspace/sidebar/sidebar-project-icon";
 import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser, useUserPermissions, useUserProfile } from "@/hooks/store/user";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useCurrentTime } from "@/hooks/use-current-time";
-import { useMyProfileTasks, useMyRecentProjects } from "@/hooks/use-my-profile";
+import { useMyProfileTasks, useMyProfileTeams, useMyRecentProjects } from "@/hooks/use-my-profile";
 import type { TProfileTask } from "@/hooks/use-my-profile";
 import { orderedOrganizations } from "@/hooks/use-organization-projects";
-import { FrequentCollaborators } from "./frequent-collaborators";
 import { HomePeekOverviewsRoot } from "@/components/issues/peek-overview/peek-overviews";
 import { PersonalTaskDialog } from "./personal-task-dialog";
 
@@ -144,13 +142,15 @@ const ProfileTasks = observer(function ProfileTasks({
         <h2 id="profile-tasks-title" className="text-14 font-semibold">
           My Tasks
         </h2>
-        <button
-          type="button"
-          onClick={() => setShowAll((value) => !value)}
-          className="rounded-md border border-subtle px-2 py-1 text-11 hover:bg-layer-1"
-        >
-          {showAll ? "Show fewer tasks" : "View All Tasks"}
-        </button>
+        {!!data?.length && (
+          <button
+            type="button"
+            onClick={() => setShowAll((value) => !value)}
+            className="rounded-md border border-subtle px-2 py-1 text-11 hover:bg-layer-1"
+          >
+            {showAll ? "Show fewer tasks" : "View All Tasks"}
+          </button>
+        )}
       </header>
       {error || isLoading || !data ? (
         <ProfileLoadState failed={!!error} retry={() => void mutate()} />
@@ -168,7 +168,7 @@ const ProfileTasks = observer(function ProfileTasks({
           ))}
         </ul>
       ) : (
-        <p className="border-t border-subtle px-4 py-6 text-13 text-secondary">No tasks yet.</p>
+        <p className="px-4 py-8 text-center text-13 text-secondary">No assigned tasks yet</p>
       )}
       {opening && (
         <p role="status" className="px-4 pb-3 text-12 text-secondary">
@@ -200,26 +200,27 @@ const ProfileRecentProjects = observer(function ProfileRecentProjects({
   const { data, error, isLoading, mutate } = useMyRecentProjects(organizations, userId);
   return (
     <section aria-labelledby="profile-projects-title" className="rounded-xl border border-subtle bg-surface-1">
-      <h2 id="profile-projects-title" className="px-4 py-3 text-14 font-semibold">
-        My Recent Projects
+      <h2 id="profile-projects-title" className="px-4 pt-4 pb-1 text-14 font-semibold">
+        Projects
       </h2>
       {error || isLoading || !data ? (
         <ProfileLoadState failed={!!error} retry={() => void mutate()} />
       ) : data.length ? (
-        <ul className="px-4">
+        <ul className="px-4 pb-1">
           {data.map(({ organization, visit }) => (
-            <li key={`${organization.id}:${visit.entity_data.id}`} className="border-t border-subtle">
+            <li key={`${organization.id}:${visit.entity_data.id}`} className="border-b border-subtle last:border-b-0">
               <Link
                 href={`/${organization.slug}/projects/${visit.entity_data.id}/board`}
                 className="flex items-center gap-3 py-3 hover:text-accent-primary"
               >
-                <span className={organization.is_personal ? "text-[#009E79]" : "text-[#9855FF]"}>
-                  <SidebarProjectIcon />
-                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-13">{visit.entity_data.name}</span>
-                  <span className="mt-0.5 block truncate text-11 text-secondary">
-                    {organization.is_personal ? "Personal" : organization.name}
+                  <span className="mt-0.5 flex items-center gap-1.5 text-11 text-secondary">
+                    <span
+                      aria-hidden="true"
+                      className={`size-1.5 shrink-0 ${organization.is_personal ? "bg-[#A4420C]" : "bg-[#9855FF]"}`}
+                    />
+                    <span className="truncate">{organization.is_personal ? "Personal" : organization.name}</span>
                   </span>
                 </span>
                 <ChevronRight className="size-3.5 shrink-0 text-secondary" />
@@ -237,12 +238,11 @@ const ProfileRecentProjects = observer(function ProfileRecentProjects({
 function ProfileOrganizations({ organizations, userId }: { organizations: IWorkspace[]; userId: string }) {
   return (
     <section aria-labelledby="profile-organizations-title" className="rounded-xl border border-subtle bg-surface-1">
-      <h2 id="profile-organizations-title" className="px-4 py-3 text-14 font-semibold">
+      <h2 id="profile-organizations-title" className="px-4 pt-4 pb-1 text-14 font-semibold">
         Organisations
       </h2>
-      <ul className="px-4">
+      <ul className="px-4 pb-1">
         {organizations.map((organization) => {
-          const Icon = organization.is_personal ? LockKeyhole : Building2;
           const ownerId = typeof organization.owner === "string" ? organization.owner : organization.owner?.id;
           const role = organization.is_personal
             ? "Private"
@@ -254,24 +254,58 @@ function ProfileOrganizations({ organizations, userId }: { organizations: IWorks
                   ? "Member"
                   : "Guest";
           return (
-            <li key={organization.id} className="border-t border-subtle">
-              <Link
-                href={`/${organization.slug}/projects`}
-                className="flex items-center gap-2.5 py-3 hover:text-accent-primary"
-              >
-                <Icon className={`size-4 shrink-0 ${organization.is_personal ? "text-[#B65B23]" : "text-[#9855FF]"}`} />
-                <span className="min-w-0">
-                  <span className="block truncate text-13">
-                    {organization.is_personal ? "Personal" : organization.name}
-                  </span>
-                  <span className="mt-0.5 block text-11 text-secondary">{role}</span>
+            <li key={organization.id} className="border-b border-subtle last:border-b-0">
+              <Link href={`/${organization.slug}/projects`} className="block min-w-0 py-3 hover:text-accent-primary">
+                <span className="flex items-center gap-1.5 text-13">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 shrink-0 ${organization.is_personal ? "bg-[#A4420C]" : "bg-[#9855FF]"}`}
+                  />
+                  <span className="truncate">{organization.is_personal ? "Personal" : organization.name}</span>
                 </span>
+                <span className="mt-1 block text-11 text-secondary">{role}</span>
               </Link>
             </li>
           );
         })}
       </ul>
       {!organizations.length && <p className="px-4 pb-4 text-13 text-secondary">No organisations yet.</p>}
+    </section>
+  );
+}
+
+function ProfileTeams({ organizations, userId }: { organizations: IWorkspace[]; userId: string }) {
+  const { data, error, isLoading, mutate } = useMyProfileTeams(organizations, userId);
+  return (
+    <section aria-labelledby="profile-teams-title" className="rounded-xl border border-subtle bg-surface-1">
+      <h2 id="profile-teams-title" className="px-4 pt-4 pb-1 text-14 font-semibold">
+        Teams
+      </h2>
+      {error || isLoading || !data ? (
+        <ProfileLoadState failed={!!error} retry={() => void mutate()} />
+      ) : data.length ? (
+        <ul className="space-y-3 px-4 pt-3 pb-4">
+          {data.map(({ team, organization }) => (
+            <li key={`${organization.id}:${team.id}`} className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#E4EDFF] text-primary"
+              >
+                <Users className="size-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-13">{team.name}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-11 text-secondary">
+                  <span aria-hidden="true" className="size-1.5 shrink-0 bg-[#9855FF]" />
+                  <span className="truncate">{organization.name}</span>
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 pt-3 pb-4 text-13 text-secondary">You're not in any teams yet.</p>
+      )}
     </section>
   );
 }
@@ -331,16 +365,8 @@ export const MyProfilePage = observer(function MyProfilePage({ workspaceSlug }: 
             <ProfileRecentProjects organizations={organizations} userId={user.id} />
           </div>
           <aside aria-label="Profile memberships" className="min-w-0 space-y-4">
-            <FrequentCollaborators organizations={organizations} userId={user.id} />
             <ProfileOrganizations organizations={organizations} userId={user.id} />
-            <section aria-labelledby="profile-teams-title" className="rounded-xl border border-subtle bg-surface-1">
-              <h2 id="profile-teams-title" className="px-4 py-3 text-14 font-semibold">
-                Teams
-              </h2>
-              <p className="flex items-center gap-2 px-4 pb-4 text-12 text-secondary">
-                <Users className="size-4 shrink-0" /> Team management is not available yet.
-              </p>
-            </section>
+            <ProfileTeams organizations={organizations} userId={user.id} />
           </aside>
         </div>
       </div>

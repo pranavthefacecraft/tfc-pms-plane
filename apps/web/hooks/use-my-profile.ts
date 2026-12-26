@@ -125,3 +125,16 @@ export function useMyRecentProjects(organizations: IWorkspace[], userId?: string
     }
   );
 }
+
+export function useMyProfileTeams(organizations: IWorkspace[], userId: string) {
+  const companies = organizations.filter((organization) => !organization.is_personal);
+  return useSWR(["my-profile-teams", userId, companies.map(({ id, slug }) => [id, slug])], async () => {
+    const groups = await Promise.all(
+      companies.map(async (organization) => {
+        const teams = await workspaceService.fetchMyTeams(organization.slug);
+        return teams.map((team) => ({ team, organization }));
+      })
+    );
+    return sortBy(groups.flat(), [(item) => item.team.name.toLocaleLowerCase(), (item) => item.organization.name]);
+  });
+}

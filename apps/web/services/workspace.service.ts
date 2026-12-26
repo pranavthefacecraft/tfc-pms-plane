@@ -30,6 +30,14 @@ import type {
 // services
 import { APIService } from "@/services/api.service";
 
+export type TWorkspaceTeam = { id: string; name: string };
+export type TWorkspaceTeamDetails = TWorkspaceTeam & {
+  description: string;
+  logo_props: unknown;
+  member_ids: string[];
+};
+export type TWorkspaceTeamInput = { name: string; member_ids: string[] };
+
 export class WorkspaceService extends APIService {
   constructor() {
     super(API_BASE_URL);
@@ -147,6 +155,30 @@ export class WorkspaceService extends APIService {
       .catch((error) => {
         throw error?.response?.data;
       });
+  }
+
+  async fetchMyTeams(workspaceSlug: string): Promise<TWorkspaceTeam[]> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/teams/me/`);
+    return response.data;
+  }
+
+  async fetchTeams(workspaceSlug: string): Promise<TWorkspaceTeamDetails[]> {
+    const response = await this.get(`/api/workspaces/${workspaceSlug}/teams/`);
+    return response.data;
+  }
+
+  async createTeam(workspaceSlug: string, data: TWorkspaceTeamInput): Promise<TWorkspaceTeamDetails> {
+    const response = await this.post(`/api/workspaces/${workspaceSlug}/teams/`, data);
+    return response.data;
+  }
+
+  async updateTeam(workspaceSlug: string, teamId: string, data: TWorkspaceTeamInput): Promise<TWorkspaceTeamDetails> {
+    const response = await this.patch(`/api/workspaces/${workspaceSlug}/teams/${teamId}/`, data);
+    return response.data;
+  }
+
+  async deleteTeam(workspaceSlug: string, teamId: string): Promise<void> {
+    await this.delete(`/api/workspaces/${workspaceSlug}/teams/${teamId}/`);
   }
 
   async updateWorkspaceMember(
